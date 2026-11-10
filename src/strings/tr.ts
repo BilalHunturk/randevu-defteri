@@ -67,5 +67,25 @@ export const tr = {
   searchPlaceholder: 'Ad, telefon ya da adres',
   noResults: 'Sonuç yok',
 
+  workStart: 'Çalışma başlangıcı',
+  workEnd: 'Çalışma bitişi',
+  workHoursInvalid: 'Bitiş saati başlangıçtan sonra olmalı',
+  workHoursHint: 'Bu saatlerin dışına da randevu yazabilirsiniz; sayfa kendiliğinden uzar.',
+  slotLength: 'Dilim uzunluğu',
+  slotLengthHint: 'Yeni randevular bu süreyle gelir; her randevuda ayrıca değiştirebilirsiniz.',
+  minusHalfHour: '−30 dk',
+  plusHalfHour: '+30 dk',
+  backup: 'Yedekleme',
+  backupHint:
+    'Randevular yalnızca bu telefonda durur. Telefon kaybolur ya da bozulursa geri getirmenin tek yolu yedektir. Ara sıra yedek alıp kendinize gönderin.',
+  backupExport: 'Yedek al',
+  backupImport: 'Yedekten yükle',
+  backupConfirm: (added: number, updated: number) =>
+    `${added} randevu eklenecek, ${updated} randevu güncellenecek. Ayarlar yedekteki gibi olacak.`,
+  backupDone: 'Yedek yüklendi',
+  backupNothing: 'Yedekteki her şey zaten telefonda',
+  backupInvalid: 'Bu dosya bir Randevu Defteri yedeği değil ya da bozuk',
+  backupFailed: 'İşlem tamamlanamadı. Yeniden deneyin.',
+
   dbError: 'Randevular açılamadı. Uygulamayı kapatıp yeniden açın.',
 } as const;

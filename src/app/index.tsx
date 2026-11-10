@@ -127,6 +127,13 @@ export default function DayScreen() {
             onPress={() => router.push('/search')}>
             <Text style={[styles.headerButtonText, { color: theme.accent }]}>{tr.search}</Text>
           </Pressable>
+          <Pressable
+            testID="settings-button"
+            accessibilityRole="button"
+            style={styles.headerLink}
+            onPress={() => router.push('/settings')}>
+            <Text style={[styles.headerButtonText, { color: theme.accent }]}>{tr.settings}</Text>
+          </Pressable>
         </View>
         <WeekStrip
           selected={date}
