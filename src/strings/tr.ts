@@ -49,5 +49,20 @@ export const tr = {
   entryPlaceholder: 'İlhan abi, saç sakal',
   conflictWarning: 'Bu saatte başka randevu var',
 
+  back: 'Geri',
+  appointment: 'Randevu',
+  newAppointment: 'Yeni randevu',
+  textLabel: 'Kim, ne?',
+  date: 'Tarih',
+  phone: 'Telefon',
+  address: 'Adres',
+  price: 'Ücret',
+  status: 'Durum',
+  call: 'Ara',
+  whatsapp: 'WhatsApp',
+  openMap: 'Haritada aç',
+  delete: 'Sil',
+  deleteConfirm: 'Bu randevu silinsin mi?',
+
   dbError: 'Randevular açılamadı. Uygulamayı kapatıp yeniden açın.',
 } as const;

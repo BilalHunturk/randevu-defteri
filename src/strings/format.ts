@@ -1,4 +1,12 @@
+import { fromDateKey } from '@/domain/time';
+
 import { tr } from './tr';
+
+/** '2026-11-10' -> '10 Kasım Salı' */
+export function formatDayTitle(dateKey: string): string {
+  const day = fromDateKey(dateKey);
+  return `${day.getDate()} ${tr.months[day.getMonth()]} ${tr.weekdaysLong[(day.getDay() + 6) % 7]}`;
+}
 
 /** 15 -> '15 dk', 60 -> '1 sa', 90 -> '1,5 sa', 75 -> '1 sa 15 dk' */
 export function formatDuration(minutes: number): string {

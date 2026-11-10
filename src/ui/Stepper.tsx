@@ -12,13 +12,14 @@ const STEPS = [
 ] as const;
 
 /** Saat ya da süreyi 5 dakika ve 1 saatlik adımlarla ayarlayan dört düğme. */
-export function Stepper({ onStep }: { onStep(delta: number): void }) {
+export function Stepper({ onStep, idPrefix }: { onStep(delta: number): void; idPrefix?: string }) {
   const theme = useTheme();
   return (
     <View style={styles.row}>
       {STEPS.map((step) => (
         <Pressable
           key={step.delta}
+          testID={idPrefix ? `${idPrefix}-${step.delta}` : undefined}
           accessibilityRole="button"
           style={[styles.button, { borderColor: theme.border, backgroundColor: theme.surface }]}
           onPress={() => onStep(step.delta)}>

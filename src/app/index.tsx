@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AppState, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -76,6 +77,24 @@ export default function DayScreen() {
     setDraft(draft ? stepStart(draft, startMinutes - draft.startMinutes) : newDraft(date, startMinutes, settings));
   }
 
+  /** Hızlı girişteki taslağı, telefon/adres/ücret eklenebilen tam forma taşır. */
+  function openFullForm() {
+    if (!draft) return;
+    router.push({
+      pathname: '/appointment/[id]',
+      params: {
+        id: 'new',
+        date: draft.date,
+        start: String(draft.startMinutes),
+        duration: String(draft.durationMinutes),
+        text: draft.text,
+        phone: draft.phone ?? '',
+        address: draft.address ?? '',
+      },
+    });
+    setDraft(null);
+  }
+
   async function save() {
     if (!draft || !canSave(draft) || saving) return;
     setSaving(true);
@@ -111,7 +130,12 @@ export default function DayScreen() {
           onPickDate={() => setPicking(true)}
         />
         <View {...swipe} style={styles.screen}>
-          <DayPage rows={rows} onAddAt={addAt} onOpen={() => {}} onToggleDone={toggleDone} />
+          <DayPage
+            rows={rows}
+            onAddAt={addAt}
+            onOpen={(id) => router.push({ pathname: '/appointment/[id]', params: { id } })}
+            onToggleDone={toggleDone}
+          />
           {draft ? null : (
             <Pressable
               testID="add-button"
@@ -130,7 +154,7 @@ export default function DayScreen() {
             conflicts={findOverlaps(draft, appointments)}
             onChange={setDraft}
             onSave={save}
-            onMore={() => {}}
+            onMore={openFullForm}
             onCancel={() => setDraft(null)}
           />
         ) : null}
