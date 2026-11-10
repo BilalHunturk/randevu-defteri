@@ -64,5 +64,8 @@ export const tr = {
   delete: 'Sil',
   deleteConfirm: 'Bu randevu silinsin mi?',
 
+  searchPlaceholder: 'Ad, telefon ya da adres',
+  noResults: 'Sonuç yok',
+
   dbError: 'Randevular açılamadı. Uygulamayı kapatıp yeniden açın.',
 } as const;

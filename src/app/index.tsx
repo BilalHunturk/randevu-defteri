@@ -7,9 +7,10 @@ import { buildDayRows } from '@/domain/dayRows';
 import { canSave, defaultStartForAdd, newDraft, stepStart, type EntryDraft } from '@/domain/entryDraft';
 import { findOverlaps } from '@/domain/overlap';
 import { foldText } from '@/domain/textFold';
-import { addDays, fromDateKey, toDateKey, weekOf } from '@/domain/time';
+import { addDays, toDateKey, weekOf } from '@/domain/time';
 import type { Suggestion } from '@/domain/types';
 import { useDayAppointments, useMutations, useRepos, useSettings, useWeekCounts } from '@/state/AppData';
+import { formatDayTitle } from '@/strings/format';
 import { tr } from '@/strings/tr';
 import { DatePick } from '@/ui/DatePick';
 import { DayPage } from '@/ui/DayPage';
@@ -64,8 +65,7 @@ export default function DayScreen() {
   }, [repos, query]);
 
   const rows = buildDayRows(settings, appointments);
-  const day = fromDateKey(date);
-  const title = `${day.getDate()} ${tr.months[day.getMonth()]} ${tr.weekdaysLong[(day.getDay() + 6) % 7]}`;
+  const title = formatDayTitle(date);
 
   function toggleDone(id: string) {
     const a = appointments.find((x) => x.id === id);
@@ -120,6 +120,13 @@ export default function DayScreen() {
           <Text numberOfLines={1} style={[styles.title, { color: theme.text }]}>
             {title}
           </Text>
+          <Pressable
+            testID="search-button"
+            accessibilityRole="button"
+            style={styles.headerLink}
+            onPress={() => router.push('/search')}>
+            <Text style={[styles.headerButtonText, { color: theme.accent }]}>{tr.search}</Text>
+          </Pressable>
         </View>
         <WeekStrip
           selected={date}
@@ -176,6 +183,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerButtonText: { fontSize: 15, fontWeight: '600' },
+  headerLink: { minHeight: sizes.touch, minWidth: 40, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, fontSize: 18, fontWeight: '700' },
   fab: {
     position: 'absolute',
