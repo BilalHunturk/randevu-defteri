@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppState, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { buildDayRows } from '@/domain/dayRows';
+import { canSave, defaultStartForAdd, newDraft, stepStart, type EntryDraft } from '@/domain/entryDraft';
+import { findOverlaps } from '@/domain/overlap';
+import { foldText } from '@/domain/textFold';
 import { addDays, fromDateKey, toDateKey, weekOf } from '@/domain/time';
-import { useDayAppointments, useMutations, useSettings, useWeekCounts } from '@/state/AppData';
+import type { Suggestion } from '@/domain/types';
+import { useDayAppointments, useMutations, useRepos, useSettings, useWeekCounts } from '@/state/AppData';
 import { tr } from '@/strings/tr';
 import { DatePick } from '@/ui/DatePick';
 import { DayPage } from '@/ui/DayPage';
+import { EntryBar } from '@/ui/EntryBar';
 import { sizes, useTheme } from '@/ui/theme';
 import { useHorizontalSwipe } from '@/ui/useHorizontalSwipe';
 import { WeekStrip } from '@/ui/WeekStrip';
@@ -15,9 +20,13 @@ import { WeekStrip } from '@/ui/WeekStrip';
 /** Ana ekran: bugünün sayfası. */
 export default function DayScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const [today, setToday] = useState(() => toDateKey(new Date()));
   const [date, setDate] = useState(today);
   const [picking, setPicking] = useState(false);
+  const [draftState, setDraft] = useState<EntryDraft | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
 
   // Uygulama arka planda gece yarısını geçtiyse öne gelince yeni günü açar.
   useEffect(() => {
@@ -33,10 +42,25 @@ export default function DayScreen() {
   }, []);
 
   const settings = useSettings();
+  const repos = useRepos();
   const appointments = useDayAppointments(date);
   const counts = useWeekCounts(weekOf(date));
-  const { update } = useMutations();
+  const { create, update } = useMutations();
   const swipe = useHorizontalSwipe((direction) => setDate((d) => addDays(d, direction)));
+
+  // Giriş açıkken gün değiştirilirse taslak bakılan güne taşınır.
+  const draft = draftState && draftState.date !== date ? { ...draftState, date } : draftState;
+  const query = draft?.text ?? '';
+
+  useEffect(() => {
+    let alive = true;
+    repos.appointments.suggest(query).then((list) => {
+      if (alive) setSuggestions(list.filter((s) => foldText(s.text) !== foldText(query)));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [repos, query]);
 
   const rows = buildDayRows(settings, appointments);
   const day = fromDateKey(date);
@@ -47,31 +71,70 @@ export default function DayScreen() {
     if (a) void update(id, { status: a.status === 'done' ? 'planned' : 'done' });
   }
 
+  function addAt(startMinutes: number) {
+    // Giriş zaten açıksa yazılanı koruyup yalnızca saati taşır.
+    setDraft(draft ? stepStart(draft, startMinutes - draft.startMinutes) : newDraft(date, startMinutes, settings));
+  }
+
+  async function save() {
+    if (!draft || !canSave(draft) || saving) return;
+    setSaving(true);
+    try {
+      await create(draft);
+      setDraft(null);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.bg }]} edges={['top', 'left', 'right']}>
-      <View style={styles.header}>
-        <Pressable
-          testID="today-button"
-          accessibilityRole="button"
-          style={[styles.headerButton, { borderColor: theme.border }]}
-          onPress={() => setDate(today)}>
-          <Text style={[styles.headerButtonText, { color: theme.accent }]}>{tr.today}</Text>
-        </Pressable>
-        <Text numberOfLines={1} style={[styles.title, { color: theme.text }]}>
-          {title}
-        </Text>
-      </View>
-      <WeekStrip
-        selected={date}
-        today={today}
-        counts={counts}
-        onSelect={setDate}
-        onShiftWeek={(delta) => setDate((d) => addDays(d, delta * 7))}
-        onPickDate={() => setPicking(true)}
-      />
-      <View {...swipe} style={styles.page}>
-        <DayPage rows={rows} onAddAt={() => {}} onOpen={() => {}} onToggleDone={toggleDone} />
-      </View>
+      <KeyboardAvoidingView style={styles.screen} behavior="padding">
+        <View style={styles.header}>
+          <Pressable
+            testID="today-button"
+            accessibilityRole="button"
+            style={[styles.headerButton, { borderColor: theme.border }]}
+            onPress={() => setDate(today)}>
+            <Text style={[styles.headerButtonText, { color: theme.accent }]}>{tr.today}</Text>
+          </Pressable>
+          <Text numberOfLines={1} style={[styles.title, { color: theme.text }]}>
+            {title}
+          </Text>
+        </View>
+        <WeekStrip
+          selected={date}
+          today={today}
+          counts={counts}
+          onSelect={setDate}
+          onShiftWeek={(delta) => setDate((d) => addDays(d, delta * 7))}
+          onPickDate={() => setPicking(true)}
+        />
+        <View {...swipe} style={styles.screen}>
+          <DayPage rows={rows} onAddAt={addAt} onOpen={() => {}} onToggleDone={toggleDone} />
+          {draft ? null : (
+            <Pressable
+              testID="add-button"
+              accessibilityRole="button"
+              accessibilityLabel={tr.add}
+              style={[styles.fab, { backgroundColor: theme.accent, bottom: insets.bottom + 16 }]}
+              onPress={() => setDraft(newDraft(date, defaultStartForAdd(date, new Date(), settings), settings))}>
+              <Text style={[styles.fabText, { color: theme.accentText }]}>{`+ ${tr.add}`}</Text>
+            </Pressable>
+          )}
+        </View>
+        {draft ? (
+          <EntryBar
+            draft={draft}
+            suggestions={suggestions}
+            conflicts={findOverlaps(draft, appointments)}
+            onChange={setDraft}
+            onSave={save}
+            onMore={() => {}}
+            onCancel={() => setDraft(null)}
+          />
+        ) : null}
+      </KeyboardAvoidingView>
       {picking ? <DatePick value={date} onPick={setDate} onClose={() => setPicking(false)} /> : null}
     </SafeAreaView>
   );
@@ -90,5 +153,19 @@ const styles = StyleSheet.create({
   },
   headerButtonText: { fontSize: 15, fontWeight: '600' },
   title: { flex: 1, fontSize: 18, fontWeight: '700' },
-  page: { flex: 1 },
+  fab: {
+    position: 'absolute',
+    right: 16,
+    minHeight: 56,
+    paddingHorizontal: 20,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  fabText: { fontSize: 17, fontWeight: '700' },
 });
