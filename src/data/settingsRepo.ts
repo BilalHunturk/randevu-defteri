@@ -1,4 +1,5 @@
-import { DEFAULT_SETTINGS, ValidationError, type Settings } from '../domain/types';
+import { validateSettings } from '../domain/settingsRules';
+import { DEFAULT_SETTINGS, type Settings } from '../domain/types';
 import type { SqlDriver } from './driver';
 
 export interface SettingsRepo {
@@ -8,14 +9,6 @@ export interface SettingsRepo {
 }
 
 const KEYS = ['workStartMinutes', 'workEndMinutes', 'slotMinutes'] as const;
-
-function validate(s: Settings): void {
-  const inDay = (m: number) => Number.isInteger(m) && m >= 0 && m <= 1440;
-  if (!inDay(s.workStartMinutes) || !inDay(s.workEndMinutes) || s.workEndMinutes <= s.workStartMinutes) {
-    throw new ValidationError('workHours');
-  }
-  if (![15, 30, 60].includes(s.slotMinutes)) throw new ValidationError('slotMinutes');
-}
 
 export function createSettingsRepo(db: SqlDriver): SettingsRepo {
   return {
@@ -31,7 +24,7 @@ export function createSettingsRepo(db: SqlDriver): SettingsRepo {
     },
 
     async save(s) {
-      validate(s);
+      validateSettings(s);
       await db.transaction(async () => {
         for (const key of KEYS) {
           await db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [key, String(s[key])]);
