@@ -1,0 +1,50 @@
+import {
+  applySuggestion,
+  canSave,
+  defaultStartForAdd,
+  newDraft,
+  setDuration,
+  stepDuration,
+  stepStart,
+} from './entryDraft';
+import { DEFAULT_SETTINGS } from './types';
+
+const s = DEFAULT_SETTINGS;
+
+test('yeni taslak varsayılan süreyle gelir ve boşken kaydedilemez', () => {
+  const d = newDraft('2026-11-10', 990, s);
+  expect(d.durationMinutes).toBe(30);
+  expect(canSave(d)).toBe(false);
+  expect(canSave({ ...d, text: '   ' })).toBe(false);
+  expect(canSave({ ...d, text: 'İlhan abi' })).toBe(true);
+});
+
+test('saat adımı süreyi gün sonuna kırpar', () => {
+  const d = setDuration(newDraft('2026-11-10', 1320, s), 120); // 22:00, 2 sa
+  expect(stepStart(d, 60)).toMatchObject({ startMinutes: 1380, durationMinutes: 60 });
+  expect(stepStart(newDraft('2026-11-10', 0, s), -5).startMinutes).toBe(0);
+});
+
+test('süre adımı 5 dakikanın altına inmez', () => {
+  expect(stepDuration(setDuration(newDraft('2026-11-10', 600, s), 5), -5).durationMinutes).toBe(5);
+});
+
+test('gün sonuna yakın başlayan taslağın süresi baştan kırpılır', () => {
+  expect(newDraft('2026-11-10', 1425, s).durationMinutes).toBe(15);
+});
+
+test('öneri yazıyı, telefonu, adresi ve süreyi getirir', () => {
+  const d = applySuggestion(newDraft('2026-11-10', 780, s), {
+    text: 'Selin Hanım boya',
+    phone: '0532 123 45 67',
+    address: null,
+    durationMinutes: 120,
+  });
+  expect(d).toMatchObject({ text: 'Selin Hanım boya', phone: '0532 123 45 67', durationMinutes: 120, startMinutes: 780 });
+});
+
+test('ekle düğmesinin varsayılan saati', () => {
+  expect(defaultStartForAdd('2026-11-10', new Date(2026, 10, 10, 14, 10), s)).toBe(870); // 14:30
+  expect(defaultStartForAdd('2026-11-12', new Date(2026, 10, 10, 14, 10), s)).toBe(540);
+  expect(defaultStartForAdd('2026-11-10', new Date(2026, 10, 10, 23, 58), s)).toBe(1435);
+});
