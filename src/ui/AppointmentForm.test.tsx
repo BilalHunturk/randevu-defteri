@@ -158,6 +158,23 @@ test('kapatırken yarım kalan yazı önce kaydedilir', async () => {
   expect(h.onClose).toHaveBeenCalledTimes(1);
 });
 
+test('ekran geri tuşuyla kapanırsa (düğmeye basılmadan) yarım kalan yazı yine kaydedilir', async () => {
+  const { h, ui } = setup();
+  const view = await render(ui);
+  await fireEvent.changeText(screen.getByTestId('form-text'), 'İlhan abi sakal');
+  await view.unmount();
+  expect(h.onPatch).toHaveBeenCalledWith({ text: 'İlhan abi sakal' });
+});
+
+test('Geri düğmesiyle kapatınca aynı değişiklik iki kez yazılmaz', async () => {
+  const { h, ui } = setup();
+  const view = await render(ui);
+  await fireEvent.changeText(screen.getByTestId('form-phone'), '0532 123 45 67');
+  await fireEvent.press(screen.getByTestId('form-close'));
+  await view.unmount();
+  expect(h.onPatch).toHaveBeenCalledTimes(1);
+});
+
 test('yeni randevuda durum ve sil yoktur; yazdıkça taslak güncellenir; yazı boşken kaydet kapalıdır', async () => {
   const empty = setup({ text: '' }, { isNew: true });
   const view = await render(empty.ui);

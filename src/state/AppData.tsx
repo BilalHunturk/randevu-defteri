@@ -29,8 +29,14 @@ const Ctx = createContext<Value | null>(null);
 const defaultDeps: Deps = { newId: randomUUID, now: () => new Date() };
 
 /** Tabloları kurar, depoları oluşturur ve ekranlara sunar. Hazır olana kadar hiçbir şey çizmez. */
-export function AppDataProvider(props: { driver: SqlDriver; deps?: Deps; children: ReactNode }) {
-  const { driver, deps = defaultDeps } = props;
+export function AppDataProvider(props: {
+  driver: SqlDriver;
+  deps?: Deps;
+  /** Tablolar kurulamaz ya da ayarlar okunamazsa çağrılır; ekran boş kalmasın diye. */
+  onError?: (error: unknown) => void;
+  children: ReactNode;
+}) {
+  const { driver, deps = defaultDeps, onError } = props;
   const repos = useMemo(
     () => ({ appointments: createAppointmentsRepo(driver, deps), settingsRepo: createSettingsRepo(driver) }),
     [driver, deps],
@@ -44,11 +50,14 @@ export function AppDataProvider(props: { driver: SqlDriver; deps?: Deps; childre
       .then(() => repos.settingsRepo.get())
       .then((s) => {
         if (alive) setSettings(s);
+      })
+      .catch((error: unknown) => {
+        if (alive) onError?.(error);
       });
     return () => {
       alive = false;
     };
-  }, [driver, repos]);
+  }, [driver, repos, onError]);
 
   const value = useMemo<Value | null>(
     () =>

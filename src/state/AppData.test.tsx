@@ -55,6 +55,19 @@ test('yeni randevu kaydedilince liste ve sayı kendiliğinden yenilenir', async 
   await waitFor(() => expect(screen.getByTestId('count')).toHaveTextContent('1'));
 });
 
+test('veritabanı kurulamazsa sessizce boş kalmaz, hatayı bildirir', async () => {
+  const driver = await createTestDriver();
+  const broken = { ...driver, all: () => Promise.reject(new Error('disk bozuk')) };
+  const onError = jest.fn();
+  await render(
+    <AppDataProvider driver={broken} onError={onError}>
+      <Probe />
+    </AppDataProvider>,
+  );
+  await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+  expect(screen.queryByTestId('count')).toBeNull();
+});
+
 test('yedekten yükleme randevuları ve ayarları getirir', async () => {
   await renderProbe();
   expect(screen.getByTestId('slot')).toHaveTextContent('30');

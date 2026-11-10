@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 
 import type { AppointmentPatch } from '@/data/appointmentsRepo';
@@ -82,13 +82,30 @@ export function AppointmentForm(props: Props) {
     else if (next !== value.price) onPatch({ price: next });
   }
 
-  function close() {
-    if (!isNew) {
+  // Alandan çıkılmadan ekran kapanırsa (Geri düğmesi, telefonun geri tuşu, kaydırarak
+  // geri dönme) yarım kalan yazılar kaybolmasın diye kapanırken de yazılır.
+  const closedByButton = useRef(false);
+  const flushRef = useRef(() => {});
+  useEffect(() => {
+    flushRef.current = () => {
+      if (isNew) return;
       commitText();
       commitPhone();
       commitAddress();
       commitPrice();
-    }
+    };
+  });
+  useEffect(
+    () => () => {
+      // Geri düğmesi zaten yazdıysa aynı değişiklik ikinci kez yazılmaz.
+      if (!closedByButton.current) flushRef.current();
+    },
+    [],
+  );
+
+  function close() {
+    flushRef.current();
+    closedByButton.current = true;
     props.onClose();
   }
 
