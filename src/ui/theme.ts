@@ -1,46 +1,86 @@
 import { useColorScheme } from 'react-native';
 
+import type { AppointmentStatus } from '@/domain/types';
+
 export interface Theme {
+  /** Sayfa zemini. */
   bg: string;
+  /** Gruplanmış bölümlerin zemini (ayarlar, ayrıntı). */
+  bgGrouped: string;
+  /** Gruplanmış bölümlerdeki kartların zemini. */
+  card: string;
+  /** Kart ve düğme zemini. */
   surface: string;
-  /** Süren bir randevunun kapladığı dilim. */
-  busy: string;
   text: string;
   textMuted: string;
+  /** En sönük yazı: çeyrek saat etiketleri, ipuçları. */
+  textFaint: string;
   border: string;
+  /** Tam saat çizgisi. */
+  line: string;
+  /** Çeyrek / yarım saat çizgisi. */
+  lineSoft: string;
   accent: string;
+  accentSoft: string;
   accentText: string;
   danger: string;
+  dangerSoft: string;
   warningBg: string;
   warningText: string;
+  /** Durum renkleri: şerit ve kart zemini. */
+  status: Record<AppointmentStatus, { strong: string; soft: string }>;
 }
 
 const light: Theme = {
   bg: '#FFFFFF',
-  surface: '#F3F5F8',
-  busy: '#E9EEF5',
-  text: '#111418',
-  textMuted: '#5F6B7A',
-  border: '#E1E5EA',
-  accent: '#1F6FEB',
+  bgGrouped: '#F2F3F7',
+  card: '#FFFFFF',
+  surface: '#F4F6F9',
+  text: '#14171C',
+  textMuted: '#5E6875',
+  textFaint: '#9AA3AE',
+  border: '#E3E6EB',
+  line: '#D9DDE3',
+  lineSoft: '#F0F2F5',
+  accent: '#2563EB',
+  accentSoft: '#E8F0FE',
   accentText: '#FFFFFF',
-  danger: '#C62828',
+  danger: '#D93025',
+  dangerSoft: '#FDECEA',
   warningBg: '#FFF4D6',
   warningText: '#7A4B00',
+  status: {
+    planned: { strong: '#2563EB', soft: '#EEF4FF' },
+    done: { strong: '#1E9E5A', soft: '#EAF7EF' },
+    noShow: { strong: '#E07B00', soft: '#FFF3E3' },
+    cancelled: { strong: '#A0A7B1', soft: '#F3F4F6' },
+  },
 };
 
 const dark: Theme = {
-  bg: '#0F1215',
-  surface: '#1A1F24',
-  busy: '#161C22',
-  text: '#F2F4F7',
-  textMuted: '#9AA5B4',
-  border: '#2A3138',
-  accent: '#6AA5FF',
-  accentText: '#0F1215',
+  bg: '#0E1114',
+  bgGrouped: '#0E1114',
+  card: '#171C21',
+  surface: '#232A32',
+  text: '#F1F3F6',
+  textMuted: '#A0AAB6',
+  textFaint: '#66707C',
+  border: '#2A3139',
+  line: '#2C333B',
+  lineSoft: '#1A1F25',
+  accent: '#6EA4FF',
+  accentSoft: '#1A2A44',
+  accentText: '#0E1114',
   danger: '#FF7B72',
+  dangerSoft: '#3A1C1A',
   warningBg: '#3A2E0A',
   warningText: '#FFD78A',
+  status: {
+    planned: { strong: '#6EA4FF', soft: '#17233A' },
+    done: { strong: '#4CC38A', soft: '#132A20' },
+    noShow: { strong: '#F5A445', soft: '#33260F' },
+    cancelled: { strong: '#6B7480', soft: '#1A1F25' },
+  },
 };
 
 /** Telefonun açık/koyu ayarını izler. */
@@ -53,5 +93,6 @@ export const sizes = {
   touch: 48,
   rowMin: 56,
   pad: 16,
-  radius: 10,
+  radius: 12,
+  radiusLarge: 16,
 } as const;

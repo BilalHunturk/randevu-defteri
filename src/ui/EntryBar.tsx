@@ -61,7 +61,7 @@ export function EntryBar({ draft, suggestions, conflicts, onChange, onSave, onMo
                 key={s.text}
                 testID={`suggestion-${i}`}
                 accessibilityRole="button"
-                style={[styles.chip, { borderColor: theme.accent }]}
+                style={[styles.chip, { backgroundColor: theme.accentSoft }]}
                 onPress={() => onChange(applySuggestion(draft, s))}>
                 <Text numberOfLines={1} style={[styles.chipText, { color: theme.accent }]}>
                   {s.text}
@@ -158,11 +158,7 @@ function Choice(props: { testID: string; label: string; selected: boolean; onPre
       testID={props.testID}
       accessibilityRole="button"
       accessibilityState={{ selected: props.selected }}
-      style={[
-        styles.chip,
-        { borderColor: props.selected ? theme.accent : theme.border },
-        props.selected && { backgroundColor: theme.accent },
-      ]}
+      style={[styles.chip, { backgroundColor: props.selected ? theme.accent : theme.surface }]}
       onPress={props.onPress}>
       <Text style={[styles.chipText, { color: props.selected ? theme.accentText : theme.text }]}>{props.label}</Text>
     </Pressable>
@@ -170,7 +166,20 @@ function Choice(props: { testID: string; label: string; selected: boolean; onPre
 }
 
 const styles = StyleSheet.create({
-  bar: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 8, paddingBottom: 8, gap: 6 },
+  // Sayfanın üstünde yükselen bir tabaka gibi: yuvarlak üst köşeler ve gölge.
+  bar: {
+    paddingHorizontal: 10,
+    paddingTop: 4,
+    paddingBottom: 10,
+    gap: 8,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    elevation: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: -2 },
+  },
   top: { flexDirection: 'row', justifyContent: 'space-between' },
   link: { minHeight: 40, paddingHorizontal: 8, justifyContent: 'center' },
   linkText: { fontSize: 15, fontWeight: '600' },
@@ -204,11 +213,10 @@ const styles = StyleSheet.create({
   saveText: { fontSize: 16, fontWeight: '700' },
   chips: { flexDirection: 'row', gap: 6 },
   chip: {
-    minHeight: 44,
+    minHeight: 40,
     minWidth: sizes.touch,
-    paddingHorizontal: 12,
-    borderRadius: 22,
-    borderWidth: 1,
+    paddingHorizontal: 14,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },

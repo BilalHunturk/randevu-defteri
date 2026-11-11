@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -23,7 +24,10 @@ interface Props {
   focus?: { minutes: number; token: number } | null;
 }
 
-/** Defter sayfası: yukarıdan aşağı saat dilimleri. */
+const TIME_COLUMN = 64;
+const STRIPE = 4;
+
+/** Defter sayfası: yukarıdan aşağı saat dilimleri. Tam saatler öne çıkar. */
 export function DayPage({
   rows,
   onAddAt,
@@ -76,59 +80,70 @@ export function DayPage({
       contentContainerStyle={styles.content}>
       {rows.map((row) => {
         const time = formatMinutes(row.startMinutes);
-        const busy = row.continuing.length > 0;
+        const isHour = row.startMinutes % 60 === 0;
         return (
           <View
             key={row.startMinutes}
             testID={`row-${row.startMinutes}`}
-            style={[styles.row, { borderColor: theme.border, backgroundColor: busy ? theme.busy : theme.bg }]}
+            style={[styles.row, { borderTopColor: isHour ? theme.line : theme.lineSoft }]}
             onLayout={(e) => {
               rowY.current.set(row.startMinutes, e.nativeEvent.layout.y);
               if (pending.current === row.startMinutes) scrollToRow(row.startMinutes);
             }}>
-            <Text style={[styles.time, { color: theme.textMuted }]}>{time}</Text>
-            {row.starting.length === 0 ? (
-              <Pressable
-                testID={`slot-${row.startMinutes}`}
-                accessibilityRole="button"
-                accessibilityLabel={tr.addAt(time)}
-                style={styles.emptySlot}
-                onPress={() => onAddAt(row.startMinutes)}
-              />
-            ) : (
-              <>
-                <View style={styles.cards}>
-                  {row.starting.map((a) => (
-                    <Card
-                      key={a.id}
-                      a={a}
-                      theme={theme}
-                      showTime={a.startMinutes !== row.startMinutes || a.durationMinutes > slot}
-                      onOpen={onOpen}
-                      onToggleDone={onToggleDone}
-                      onMenu={onMenu}
-                    />
+            <Text style={isHour ? [styles.hour, { color: theme.text }] : [styles.quarter, { color: theme.textFaint }]}>
+              {time}
+            </Text>
+            <View style={styles.content2}>
+              {row.continuing.length > 0 ? (
+                // Daha önce başlayıp süren randevular, kartın şeridinin devamı olarak çizilir.
+                <View pointerEvents="none" style={styles.stripes}>
+                  {row.continuing.map((a) => (
+                    <View key={a.id} style={[styles.stripe, { backgroundColor: theme.status[a.status].strong }]} />
                   ))}
                 </View>
+              ) : null}
+              {row.starting.length === 0 ? (
                 <Pressable
                   testID={`slot-${row.startMinutes}`}
                   accessibilityRole="button"
                   accessibilityLabel={tr.addAt(time)}
-                  style={styles.addMore}
-                  onPress={() => onAddAt(row.startMinutes)}>
-                  <Text style={[styles.plus, { color: theme.textMuted }]}>+</Text>
-                </Pressable>
-              </>
-            )}
+                  style={({ pressed }) => [styles.emptySlot, pressed && { backgroundColor: theme.accentSoft }]}
+                  onPress={() => onAddAt(row.startMinutes)}
+                />
+              ) : (
+                <>
+                  <View style={styles.cards}>
+                    {row.starting.map((a) => (
+                      <Card
+                        key={a.id}
+                        a={a}
+                        theme={theme}
+                        showTime={a.startMinutes !== row.startMinutes || a.durationMinutes > slot}
+                        onOpen={onOpen}
+                        onToggleDone={onToggleDone}
+                        onMenu={onMenu}
+                      />
+                    ))}
+                  </View>
+                  <Pressable
+                    testID={`slot-${row.startMinutes}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={tr.addAt(time)}
+                    style={({ pressed }) => [styles.addMore, pressed && { backgroundColor: theme.accentSoft }]}
+                    onPress={() => onAddAt(row.startMinutes)}>
+                    <Ionicons name="add" size={22} color={theme.textFaint} />
+                  </Pressable>
+                </>
+              )}
+            </View>
             {nowRow === row.startMinutes && nowMinutes !== null ? (
               <View
                 testID="now-line"
                 pointerEvents="none"
-                style={[
-                  styles.nowLine,
-                  { backgroundColor: theme.danger, top: `${((nowMinutes - row.startMinutes) / (slot || 1440)) * 100}%` },
-                ]}
-              />
+                style={[styles.now, { top: `${((nowMinutes - row.startMinutes) / (slot || 1440)) * 100}%` }]}>
+                <View style={[styles.nowDot, { backgroundColor: theme.danger }]} />
+                <View style={[styles.nowLine, { backgroundColor: theme.danger }]} />
+              </View>
             ) : null}
           </View>
         );
@@ -146,22 +161,25 @@ function Card(props: {
   onMenu?(id: string, pageY: number): void;
 }) {
   const { a, theme, onMenu } = props;
+  const color = theme.status[a.status];
   const done = a.status === 'done';
   const cancelled = a.status === 'cancelled';
-  const faded = done || cancelled || a.status === 'noShow';
+  const faded = cancelled || a.status === 'noShow';
 
-  const notes: string[] = [];
-  if (props.showTime) {
-    notes.push(`${formatMinutes(a.startMinutes)}–${formatMinutes(a.startMinutes + a.durationMinutes)}`);
-  }
-  if (cancelled) notes.push(tr.statusCancelled);
-  if (a.status === 'noShow') notes.push(tr.statusNoShow);
+  const timeNote = props.showTime
+    ? `${formatMinutes(a.startMinutes)}–${formatMinutes(a.startMinutes + a.durationMinutes)}`
+    : null;
+  const statusNote = cancelled ? tr.statusCancelled : a.status === 'noShow' ? tr.statusNoShow : null;
 
   return (
     <Pressable
       testID={`appt-${a.id}`}
       accessibilityRole="button"
-      style={[styles.card, { backgroundColor: theme.surface }]}
+      style={({ pressed }) => [
+        styles.card,
+        { backgroundColor: color.soft, borderLeftColor: color.strong },
+        pressed && styles.cardPressed,
+      ]}
       onPress={() => props.onOpen(a.id)}
       delayLongPress={400}
       onLongPress={onMenu ? (e) => onMenu(a.id, e?.nativeEvent?.pageY ?? 0) : undefined}>
@@ -170,56 +188,83 @@ function Card(props: {
         accessibilityRole="checkbox"
         accessibilityLabel={tr.markDone}
         accessibilityState={{ checked: done }}
+        hitSlop={4}
         style={styles.tickArea}
         onPress={() => props.onToggleDone(a.id)}>
         <View
           style={[
             styles.tick,
-            { borderColor: done ? theme.accent : theme.textMuted, backgroundColor: done ? theme.accent : 'transparent' },
+            { borderColor: done ? color.strong : theme.textFaint, backgroundColor: done ? color.strong : 'transparent' },
           ]}>
-          {done ? <Text style={[styles.tickMark, { color: theme.accentText }]}>✓</Text> : null}
+          {done ? <Ionicons name="checkmark" size={16} color="#FFFFFF" /> : null}
         </View>
       </Pressable>
       <View style={styles.cardText}>
         <Text
           numberOfLines={2}
-          style={[
-            styles.title,
-            { color: faded ? theme.textMuted : theme.text },
-            cancelled && styles.struck,
-          ]}>
+          style={[styles.title, { color: faded ? theme.textMuted : theme.text }, cancelled && styles.struck]}>
           {a.text}
         </Text>
-        {notes.map((note) => (
-          <Text key={note} style={[styles.note, { color: theme.textMuted }]}>
-            {note}
-          </Text>
-        ))}
+        {timeNote || statusNote ? (
+          <View style={styles.notes}>
+            {timeNote ? <Text style={[styles.note, { color: theme.textMuted }]}>{timeNote}</Text> : null}
+            {statusNote ? (
+              <Text style={[styles.note, styles.statusNote, { color: color.strong }]}>{statusNote}</Text>
+            ) : null}
+          </View>
+        ) : null}
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingBottom: 96 },
+  content: { paddingBottom: 112 },
   row: {
     flexDirection: 'row',
     alignItems: 'stretch',
     minHeight: sizes.rowMin,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  time: { width: 60, paddingTop: 10, paddingLeft: sizes.pad, fontSize: 14, fontVariant: ['tabular-nums'] },
+  hour: {
+    width: TIME_COLUMN,
+    paddingTop: 8,
+    paddingLeft: sizes.pad,
+    fontSize: 15,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  quarter: {
+    width: TIME_COLUMN,
+    paddingTop: 9,
+    paddingLeft: sizes.pad,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
+  content2: { flex: 1, flexDirection: 'row' },
+  stripes: { position: 'absolute', left: 0, top: 0, bottom: 0, flexDirection: 'row', gap: 3 },
+  stripe: { width: STRIPE, opacity: 0.55 },
   emptySlot: { flex: 1, minHeight: sizes.rowMin },
   cards: { flex: 1, paddingVertical: 4, gap: 4 },
   addMore: { width: sizes.touch, alignItems: 'center', justifyContent: 'center' },
-  plus: { fontSize: 22 },
-  nowLine: { position: 'absolute', left: 56, right: 0, height: 2, borderRadius: 1 },
-  card: { flexDirection: 'row', alignItems: 'center', borderRadius: sizes.radius, minHeight: sizes.touch },
-  tickArea: { width: sizes.touch, height: sizes.touch, alignItems: 'center', justifyContent: 'center' },
+  now: { position: 'absolute', left: TIME_COLUMN - 6, right: 0, height: 10, marginTop: -5, flexDirection: 'row', alignItems: 'center' },
+  nowDot: { width: 10, height: 10, borderRadius: 5 },
+  nowLine: { flex: 1, height: 2 },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: sizes.touch,
+    borderRadius: 10,
+    borderLeftWidth: STRIPE,
+    paddingRight: 12,
+  },
+  cardPressed: { opacity: 0.75 },
+  tickArea: { width: 44, height: sizes.touch, alignItems: 'center', justifyContent: 'center' },
   tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  tickMark: { fontSize: 14, fontWeight: '700' },
-  cardText: { flex: 1, paddingVertical: 8, paddingRight: 12 },
-  title: { fontSize: 17, fontWeight: '500' },
+  cardText: { flex: 1, paddingVertical: 8 },
+  title: { fontSize: 16, fontWeight: '600' },
   struck: { textDecorationLine: 'line-through' },
-  note: { fontSize: 13, marginTop: 2 },
+  notes: { flexDirection: 'row', gap: 8, marginTop: 2 },
+  note: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  statusNote: { fontWeight: '700' },
 });

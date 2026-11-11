@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { fromDateKey, weekOf } from '@/domain/time';
@@ -15,23 +16,17 @@ interface Props {
   onPickDate(): void;
 }
 
-/** Seçili günün haftası; her günün randevu sayısıyla. */
+const MAX_DOTS = 3;
+
+/** Seçili günün haftası; her günün altında randevu sayısı kadar nokta (en çok üç). */
 export function WeekStrip({ selected, today, counts, onSelect, onShiftWeek, onPickDate }: Props) {
   const theme = useTheme();
   const swipe = useHorizontalSwipe(onShiftWeek);
   const current = fromDateKey(selected);
 
   return (
-    <View {...swipe} style={[styles.wrap, { borderColor: theme.border }]}>
+    <View {...swipe} style={[styles.wrap, { borderBottomColor: theme.line }]}>
       <View style={styles.head}>
-        <Pressable
-          testID="week-prev"
-          accessibilityRole="button"
-          accessibilityLabel={tr.prevWeek}
-          style={styles.arrow}
-          onPress={() => onShiftWeek(-1)}>
-          <Text style={[styles.arrowText, { color: theme.accent }]}>‹</Text>
-        </Pressable>
         <Pressable
           testID="month-label"
           accessibilityRole="button"
@@ -41,41 +36,67 @@ export function WeekStrip({ selected, today, counts, onSelect, onShiftWeek, onPi
           <Text style={[styles.monthText, { color: theme.text }]}>
             {`${tr.months[current.getMonth()]} ${current.getFullYear()}`}
           </Text>
+          <Ionicons name="chevron-down" size={16} color={theme.textMuted} />
         </Pressable>
-        <Pressable
-          testID="week-next"
-          accessibilityRole="button"
-          accessibilityLabel={tr.nextWeek}
-          style={styles.arrow}
-          onPress={() => onShiftWeek(1)}>
-          <Text style={[styles.arrowText, { color: theme.accent }]}>›</Text>
-        </Pressable>
+        <View style={styles.arrows}>
+          <Pressable
+            testID="week-prev"
+            accessibilityRole="button"
+            accessibilityLabel={tr.prevWeek}
+            style={styles.arrow}
+            onPress={() => onShiftWeek(-1)}>
+            <Ionicons name="chevron-back" size={22} color={theme.accent} />
+          </Pressable>
+          <Pressable
+            testID="week-next"
+            accessibilityRole="button"
+            accessibilityLabel={tr.nextWeek}
+            style={styles.arrow}
+            onPress={() => onShiftWeek(1)}>
+            <Ionicons name="chevron-forward" size={22} color={theme.accent} />
+          </Pressable>
+        </View>
       </View>
       <View style={styles.days}>
         {weekOf(selected).map((key, i) => {
           const isSelected = key === selected;
           const isToday = key === today;
           const count = counts[key] ?? 0;
-          const ink = isSelected ? theme.accentText : theme.text;
+          const day = fromDateKey(key).getDate();
           return (
             <Pressable
               key={key}
               testID={`day-${key}`}
               accessibilityRole="button"
+              accessibilityLabel={`${tr.weekdaysLong[i]} ${day}${count > 0 ? `, ${tr.appointmentCount(count)}` : ''}`}
               accessibilityState={{ selected: isSelected }}
-              style={[
-                styles.day,
-                isSelected && { backgroundColor: theme.accent },
-                !isSelected && isToday && { borderColor: theme.accent, borderWidth: 1.5 },
-              ]}
+              style={styles.day}
               onPress={() => onSelect(key)}>
-              <Text style={[styles.dayName, { color: isSelected ? theme.accentText : theme.textMuted }]}>
+              <Text style={[styles.dayName, { color: isToday ? theme.accent : theme.textMuted }]}>
                 {tr.weekdaysShort[i]}
               </Text>
-              <Text style={[styles.dayNumber, { color: ink }]}>{fromDateKey(key).getDate()}</Text>
-              <Text style={[styles.count, { color: isSelected ? theme.accentText : theme.accent }]}>
-                {count > 0 ? String(count) : ' '}
-              </Text>
+              <View
+                // Android, arka planı sonradan eklenen görünümde yuvarlak köşeyi uygulamayıp kare
+                // çiziyordu. Görünüm durumu değişince yeniden oluşturulur; arka plan baştan gelir.
+                key={`${isSelected}-${isToday}`}
+                style={[
+                  styles.circle,
+                  isSelected && { backgroundColor: isToday ? theme.accent : theme.text },
+                  !isSelected && isToday && { backgroundColor: theme.accentSoft },
+                ]}>
+                <Text
+                  style={[
+                    styles.dayNumber,
+                    { color: isSelected ? theme.bg : isToday ? theme.accent : theme.text },
+                  ]}>
+                  {day}
+                </Text>
+              </View>
+              <View style={styles.dots}>
+                {Array.from({ length: Math.min(count, MAX_DOTS) }, (_, d) => (
+                  <View key={d} testID={`dot-${key}`} style={[styles.dot, { backgroundColor: theme.accent }]} />
+                ))}
+              </View>
             </Pressable>
           );
         })}
@@ -85,22 +106,23 @@ export function WeekStrip({ selected, today, counts, onSelect, onShiftWeek, onPi
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 8, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  wrap: { paddingHorizontal: 8, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 8 },
+  month: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: sizes.touch, paddingRight: 12 },
+  monthText: { fontSize: 15, fontWeight: '600' },
+  arrows: { flexDirection: 'row' },
   arrow: { width: sizes.touch, height: sizes.touch, alignItems: 'center', justifyContent: 'center' },
-  arrowText: { fontSize: 28, lineHeight: 30 },
-  month: { minHeight: sizes.touch, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
-  monthText: { fontSize: 16, fontWeight: '600' },
-  days: { flexDirection: 'row', gap: 4 },
-  day: {
-    flex: 1,
-    minHeight: 64,
-    borderRadius: sizes.radius,
+  days: { flexDirection: 'row' },
+  day: { flex: 1, alignItems: 'center', paddingVertical: 2, gap: 4 },
+  dayName: { fontSize: 12, fontWeight: '600' },
+  circle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
   },
-  dayName: { fontSize: 12 },
-  dayNumber: { fontSize: 18, fontWeight: '600' },
-  count: { fontSize: 12, fontWeight: '700' },
+  dayNumber: { fontSize: 17, fontWeight: '700' },
+  dots: { flexDirection: 'row', gap: 3, height: 6 },
+  dot: { width: 5, height: 5, borderRadius: 3 },
 });

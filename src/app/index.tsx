@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -17,10 +18,9 @@ import { buildDayRows } from '@/domain/dayRows';
 import { canSave, defaultStartForAdd, newDraft, stepStart, type EntryDraft } from '@/domain/entryDraft';
 import { findOverlaps } from '@/domain/overlap';
 import { foldText } from '@/domain/textFold';
-import { addDays, toDateKey, weekOf } from '@/domain/time';
+import { addDays, fromDateKey, toDateKey, weekOf } from '@/domain/time';
 import type { Appointment, AppointmentStatus, Suggestion } from '@/domain/types';
 import { useDayAppointments, useMutations, useRepos, useSettings, useWeekCounts } from '@/state/AppData';
-import { formatDayTitle } from '@/strings/format';
 import { tr } from '@/strings/tr';
 import { DatePick } from '@/ui/DatePick';
 import { DayPage } from '@/ui/DayPage';
@@ -160,7 +160,10 @@ export default function DayScreen() {
   }, [repos, query]);
 
   const rows = buildDayRows(settings, appointments);
-  const title = formatDayTitle(date);
+  const isToday = date === today;
+  const day = fromDateKey(date);
+  const weekday = tr.weekdaysLong[(day.getDay() + 6) % 7];
+  const title = `${day.getDate()} ${tr.months[day.getMonth()]}`;
 
   function toggleDone(id: string) {
     const a = appointments.find((x) => x.id === id);
@@ -263,32 +266,41 @@ export default function DayScreen() {
       onTouchEnd={(e) => releaseFinger(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
       <KeyboardAvoidingView style={styles.screen} behavior="padding">
         <View style={styles.header}>
-          <Pressable
-            testID="today-button"
-            accessibilityRole="button"
-            style={[styles.headerButton, { borderColor: theme.border }]}
-            onPress={() => {
-              setDate(today);
-              focusOn(minutesOfDay());
-            }}>
-            <Text style={[styles.headerButtonText, { color: theme.accent }]}>{tr.today}</Text>
-          </Pressable>
-          <Text numberOfLines={1} style={[styles.title, { color: theme.text }]}>
-            {title}
-          </Text>
+          <View style={styles.titleBlock}>
+            <Text numberOfLines={1} style={[styles.overline, { color: isToday ? theme.accent : theme.textMuted }]}>
+              {isToday ? `${tr.today} · ${weekday}` : weekday}
+            </Text>
+            <Text numberOfLines={1} style={[styles.title, { color: theme.text }]}>
+              {title}
+            </Text>
+          </View>
+          {isToday ? null : (
+            <Pressable
+              testID="today-button"
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.todayPill, { backgroundColor: theme.accentSoft }, pressed && styles.pressed]}
+              onPress={() => {
+                setDate(today);
+                focusOn(minutesOfDay());
+              }}>
+              <Text style={[styles.todayText, { color: theme.accent }]}>{tr.today}</Text>
+            </Pressable>
+          )}
           <Pressable
             testID="search-button"
             accessibilityRole="button"
-            style={styles.headerLink}
+            accessibilityLabel={tr.search}
+            style={({ pressed }) => [styles.iconButton, pressed && { backgroundColor: theme.surface }]}
             onPress={() => router.push('/search')}>
-            <Text style={[styles.headerButtonText, { color: theme.accent }]}>{tr.search}</Text>
+            <Ionicons name="search" size={24} color={theme.text} />
           </Pressable>
           <Pressable
             testID="settings-button"
             accessibilityRole="button"
-            style={styles.headerLink}
+            accessibilityLabel={tr.settings}
+            style={({ pressed }) => [styles.iconButton, pressed && { backgroundColor: theme.surface }]}
             onPress={() => router.push('/settings')}>
-            <Text style={[styles.headerButtonText, { color: theme.accent }]}>{tr.settings}</Text>
+            <Ionicons name="settings-outline" size={24} color={theme.text} />
           </Pressable>
         </View>
         <WeekStrip
@@ -328,7 +340,8 @@ export default function DayScreen() {
               accessibilityLabel={tr.add}
               style={[styles.fab, { backgroundColor: theme.accent, bottom: insets.bottom + 16 }]}
               onPress={() => setDraft(newDraft(date, defaultStartForAdd(date, new Date(), settings), settings))}>
-              <Text style={[styles.fabText, { color: theme.accentText }]}>{`+ ${tr.add}`}</Text>
+              <Ionicons name="add" size={26} color={theme.accentText} />
+              <Text style={[styles.fabText, { color: theme.accentText }]}>{tr.add}</Text>
             </Pressable>
           )}
         </View>
@@ -372,23 +385,30 @@ export default function DayScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   undo: { position: 'absolute', left: 16, right: 16 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: sizes.pad, paddingVertical: 4 },
-  headerButton: {
-    minHeight: sizes.touch,
-    paddingHorizontal: 14,
-    borderRadius: sizes.radius,
-    borderWidth: 1,
+  header: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 4,
+    paddingLeft: sizes.pad + 4,
+    paddingRight: 8,
+    paddingTop: 6,
+    paddingBottom: 2,
   },
-  headerButtonText: { fontSize: 15, fontWeight: '600' },
-  headerLink: { minHeight: sizes.touch, minWidth: 40, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, fontSize: 18, fontWeight: '700' },
+  titleBlock: { flex: 1 },
+  overline: { fontSize: 13, fontWeight: '700', letterSpacing: 0.2 },
+  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.3 },
+  todayPill: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center', marginRight: 4 },
+  todayText: { fontSize: 14, fontWeight: '700' },
+  iconButton: { width: sizes.touch, height: sizes.touch, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.7 },
   fab: {
     position: 'absolute',
     right: 16,
+    flexDirection: 'row',
+    gap: 4,
     minHeight: 56,
-    paddingHorizontal: 20,
+    paddingLeft: 16,
+    paddingRight: 22,
     borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',

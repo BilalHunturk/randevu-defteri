@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -43,20 +44,24 @@ export function SearchScreen() {
         <Pressable
           testID="search-close"
           accessibilityRole="button"
+          accessibilityLabel={tr.back}
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
-          <Text style={[styles.backText, { color: theme.accent }]}>{`‹ ${tr.back}`}</Text>
+          <Ionicons name="chevron-back" size={26} color={theme.accent} />
         </Pressable>
-        <TextInput
-          testID="search-input"
-          autoFocus
-          value={query}
-          placeholder={tr.searchPlaceholder}
-          placeholderTextColor={theme.textMuted}
-          returnKeyType="search"
-          style={[styles.input, { color: theme.text, borderColor: theme.border }]}
-          onChangeText={setQuery}
-        />
+        <View style={[styles.field, { backgroundColor: theme.surface }]}>
+          <Ionicons name="search" size={20} color={theme.textMuted} />
+          <TextInput
+            testID="search-input"
+            autoFocus
+            value={query}
+            placeholder={tr.searchPlaceholder}
+            placeholderTextColor={theme.textFaint}
+            returnKeyType="search"
+            style={[styles.input, { color: theme.text }]}
+            onChangeText={setQuery}
+          />
+        </View>
       </View>
       {list && list.length === 0 ? (
         <Text style={[styles.empty, { color: theme.textMuted }]}>{tr.noResults}</Text>
@@ -68,7 +73,11 @@ export function SearchScreen() {
           renderItem={({ item }) => (
             <Pressable
               accessibilityRole="button"
-              style={[styles.row, { borderColor: theme.border }]}
+              style={({ pressed }) => [
+                styles.row,
+                { borderBottomColor: theme.border, borderLeftColor: theme.status[item.status].strong },
+                pressed && { backgroundColor: theme.surface },
+              ]}
               onPress={() => router.push({ pathname: '/appointment/[id]', params: { id: item.id } })}>
               <Text style={[styles.when, { color: theme.textMuted }]}>
                 {`${formatDayTitle(item.date, true)} · ${formatMinutes(item.startMinutes)}`}
@@ -96,31 +105,33 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 2,
+    paddingLeft: 4,
+    paddingRight: sizes.pad,
+    paddingVertical: 8,
   },
-  back: { minHeight: sizes.touch, paddingHorizontal: 8, justifyContent: 'center' },
-  backText: { fontSize: 17, fontWeight: '600' },
-  input: {
+  back: { width: sizes.touch, height: sizes.touch, alignItems: 'center', justifyContent: 'center' },
+  field: {
     flex: 1,
-    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     minHeight: sizes.touch,
-    borderWidth: 1,
-    borderRadius: sizes.radius,
-    paddingHorizontal: 12,
-    fontSize: 17,
+    borderRadius: 24,
+    paddingHorizontal: 14,
   },
-  empty: { padding: 24, fontSize: 16, textAlign: 'center' },
+  input: { flex: 1, minWidth: 0, fontSize: 17, padding: 0 },
+  empty: { padding: 32, fontSize: 16, textAlign: 'center' },
   row: {
     minHeight: sizes.rowMin,
-    paddingHorizontal: sizes.pad,
-    paddingVertical: 10,
+    paddingLeft: sizes.pad - 4,
+    paddingRight: sizes.pad,
+    paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    borderLeftWidth: 4,
     gap: 2,
   },
-  when: { fontSize: 14 },
-  title: { fontSize: 17, fontWeight: '500' },
+  when: { fontSize: 13 },
+  title: { fontSize: 17, fontWeight: '600' },
   struck: { textDecorationLine: 'line-through' },
 });

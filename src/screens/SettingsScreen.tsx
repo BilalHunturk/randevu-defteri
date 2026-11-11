@@ -1,5 +1,6 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -73,41 +74,51 @@ export function SettingsScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: theme.bg }]}>
-      <View style={[styles.header, { borderColor: theme.border }]}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: theme.bgGrouped }]}>
+      <View style={styles.header}>
         <Pressable
           testID="settings-close"
           accessibilityRole="button"
+          accessibilityLabel={tr.back}
           style={styles.back}
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
-          <Text style={[styles.backText, { color: theme.accent }]}>{`‹ ${tr.back}`}</Text>
+          <Ionicons name="chevron-back" size={24} color={theme.accent} />
+          <Text style={[styles.backText, { color: theme.accent }]}>{tr.back}</Text>
         </Pressable>
         <Text style={[styles.headerTitle, { color: theme.text }]}>{tr.settings}</Text>
-        <View style={styles.back} />
+        <View style={styles.backSpacer} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>
-        <HoursRow
-          theme={theme}
-          idPrefix="work-start"
-          label={`${tr.workStart}: ${formatMinutes(settings.workStartMinutes)}`}
-          onStep={(delta) =>
-            change({ ...settings, workStartMinutes: clamp(settings.workStartMinutes + delta, 0, 1440 - HALF_HOUR) })
-          }
-        />
-        <HoursRow
-          theme={theme}
-          idPrefix="work-end"
-          label={`${tr.workEnd}: ${formatMinutes(settings.workEndMinutes)}`}
-          onStep={(delta) =>
-            change({ ...settings, workEndMinutes: clamp(settings.workEndMinutes + delta, HALF_HOUR, 1440) })
-          }
-        />
+        <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>{tr.workHours.toLocaleUpperCase('tr')}</Text>
+        <View style={[styles.card, { backgroundColor: theme.card }]}>
+          <HoursRow
+            theme={theme}
+            icon="sunny-outline"
+            idPrefix="work-start"
+            label={tr.workStart}
+            value={formatMinutes(settings.workStartMinutes)}
+            onStep={(delta) =>
+              change({ ...settings, workStartMinutes: clamp(settings.workStartMinutes + delta, 0, 1440 - HALF_HOUR) })
+            }
+          />
+          <View style={[styles.divider, { backgroundColor: theme.border }]} />
+          <HoursRow
+            theme={theme}
+            icon="moon-outline"
+            idPrefix="work-end"
+            label={tr.workEnd}
+            value={formatMinutes(settings.workEndMinutes)}
+            onStep={(delta) =>
+              change({ ...settings, workEndMinutes: clamp(settings.workEndMinutes + delta, HALF_HOUR, 1440) })
+            }
+          />
+        </View>
         {invalidHours ? <Text style={[styles.error, { color: theme.danger }]}>{tr.workHoursInvalid}</Text> : null}
         <Text style={[styles.hint, { color: theme.textMuted }]}>{tr.workHoursHint}</Text>
 
-        <Text style={[styles.label, { color: theme.text }]}>{tr.slotLength}</Text>
-        <View style={styles.row}>
+        <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>{tr.slotLength.toLocaleUpperCase('tr')}</Text>
+        <View style={[styles.segment, { backgroundColor: theme.surface }]}>
           {SLOTS.map((minutes) => {
             const selected = settings.slotMinutes === minutes;
             return (
@@ -116,13 +127,9 @@ export function SettingsScreen() {
                 testID={`slot-${minutes}`}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
-                style={[
-                  styles.button,
-                  { borderColor: selected ? theme.accent : theme.border },
-                  selected && { backgroundColor: theme.accent },
-                ]}
+                style={[styles.segmentItem, selected && [styles.segmentSelected, { backgroundColor: theme.card }]]}
                 onPress={() => change({ ...settings, slotMinutes: minutes })}>
-                <Text style={[styles.buttonText, { color: selected ? theme.accentText : theme.text }]}>
+                <Text style={[styles.segmentText, { color: selected ? theme.accent : theme.textMuted }]}>
                   {formatDuration(minutes)}
                 </Text>
               </Pressable>
@@ -131,49 +138,63 @@ export function SettingsScreen() {
         </View>
         <Text style={[styles.hint, { color: theme.textMuted }]}>{tr.slotLengthHint}</Text>
 
-        <Text style={[styles.section, { color: theme.text, borderColor: theme.border }]}>{tr.backup}</Text>
+        <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>{tr.backup.toLocaleUpperCase('tr')}</Text>
+        <View style={[styles.card, { backgroundColor: theme.card }]}>
+          <Pressable
+            testID="backup-export"
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.actionRow, pressed && { backgroundColor: theme.surface }]}
+            onPress={exportBackup}>
+            <Ionicons name="cloud-upload-outline" size={22} color={theme.accent} />
+            <Text style={[styles.actionText, { color: theme.accent }]}>{tr.backupExport}</Text>
+          </Pressable>
+          <View style={[styles.divider, { backgroundColor: theme.border }]} />
+          <Pressable
+            testID="backup-import"
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.actionRow, pressed && { backgroundColor: theme.surface }]}
+            onPress={importBackup}>
+            <Ionicons name="cloud-download-outline" size={22} color={theme.text} />
+            <Text style={[styles.actionText, { color: theme.text }]}>{tr.backupImport}</Text>
+          </Pressable>
+        </View>
         <Text style={[styles.hint, { color: theme.textMuted }]}>{tr.backupHint}</Text>
-        <Pressable
-          testID="backup-export"
-          accessibilityRole="button"
-          style={[styles.button, styles.wide, { backgroundColor: theme.accent, borderColor: theme.accent }]}
-          onPress={exportBackup}>
-          <Text style={[styles.buttonText, { color: theme.accentText }]}>{tr.backupExport}</Text>
-        </Pressable>
-        <Pressable
-          testID="backup-import"
-          accessibilityRole="button"
-          style={[styles.button, styles.wide, { borderColor: theme.border }]}
-          onPress={importBackup}>
-          <Text style={[styles.buttonText, { color: theme.text }]}>{tr.backupImport}</Text>
-        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function HoursRow(props: { theme: Theme; idPrefix: string; label: string; onStep(delta: number): void }) {
+function HoursRow(props: {
+  theme: Theme;
+  icon: ComponentProps<typeof Ionicons>['name'];
+  idPrefix: string;
+  label: string;
+  value: string;
+  onStep(delta: number): void;
+}) {
   const { theme } = props;
   return (
-    <>
-      <Text style={[styles.label, { color: theme.text }]}>{props.label}</Text>
-      <View style={styles.row}>
-        <Pressable
-          testID={`${props.idPrefix}-minus`}
-          accessibilityRole="button"
-          style={[styles.button, { borderColor: theme.border, backgroundColor: theme.surface }]}
-          onPress={() => props.onStep(-HALF_HOUR)}>
-          <Text style={[styles.buttonText, { color: theme.text }]}>{tr.minusHalfHour}</Text>
-        </Pressable>
-        <Pressable
-          testID={`${props.idPrefix}-plus`}
-          accessibilityRole="button"
-          style={[styles.button, { borderColor: theme.border, backgroundColor: theme.surface }]}
-          onPress={() => props.onStep(HALF_HOUR)}>
-          <Text style={[styles.buttonText, { color: theme.text }]}>{tr.plusHalfHour}</Text>
-        </Pressable>
+    <View style={styles.hoursRow}>
+      <Ionicons name={props.icon} size={22} color={theme.textMuted} />
+      <View style={styles.hoursText} accessible accessibilityLabel={`${props.label}: ${props.value}`}>
+        <Text style={[styles.hoursLabel, { color: theme.textMuted }]}>{props.label}</Text>
+        <Text style={[styles.hoursValue, { color: theme.text }]}>{props.value}</Text>
       </View>
-    </>
+      <Pressable
+        testID={`${props.idPrefix}-minus`}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.step, { backgroundColor: pressed ? theme.accentSoft : theme.surface }]}
+        onPress={() => props.onStep(-HALF_HOUR)}>
+        <Text style={[styles.stepText, { color: theme.text }]}>{tr.minusHalfHour}</Text>
+      </Pressable>
+      <Pressable
+        testID={`${props.idPrefix}-plus`}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.step, { backgroundColor: pressed ? theme.accentSoft : theme.surface }]}
+        onPress={() => props.onStep(HALF_HOUR)}>
+        <Text style={[styles.stepText, { color: theme.text }]}>{tr.plusHalfHour}</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -183,32 +204,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 4,
+    minHeight: 52,
   },
-  back: { minWidth: 80, minHeight: sizes.touch, paddingHorizontal: 8, justifyContent: 'center' },
+  back: { flexDirection: 'row', alignItems: 'center', minWidth: 88, minHeight: sizes.touch },
+  backSpacer: { minWidth: 88 },
   backText: { fontSize: 17, fontWeight: '600' },
   headerTitle: { fontSize: 17, fontWeight: '700' },
-  body: { padding: sizes.pad, paddingBottom: 48, gap: 8 },
-  label: { fontSize: 16, fontWeight: '600', marginTop: 12 },
-  section: {
-    fontSize: 18,
-    fontWeight: '700',
-    marginTop: 28,
-    paddingTop: 20,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  hint: { fontSize: 14, lineHeight: 20 },
-  error: { fontSize: 15, fontWeight: '600' },
-  row: { flexDirection: 'row', gap: 8 },
-  button: {
-    flex: 1,
-    minHeight: sizes.touch,
-    borderRadius: sizes.radius,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  wide: { flex: 0, marginTop: 4 },
-  buttonText: { fontSize: 16, fontWeight: '600' },
+  body: { paddingHorizontal: sizes.pad, paddingBottom: 48, paddingTop: 4 },
+  sectionTitle: { fontSize: 13, fontWeight: '700', letterSpacing: 0.4, marginTop: 22, marginBottom: 8, marginLeft: 4 },
+  card: { borderRadius: sizes.radiusLarge, overflow: 'hidden' },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: 50 },
+  hint: { fontSize: 13, lineHeight: 19, marginTop: 8, marginHorizontal: 4 },
+  error: { fontSize: 15, fontWeight: '600', marginTop: 8, marginHorizontal: 4 },
+  hoursRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 60, paddingHorizontal: sizes.pad },
+  hoursText: { flex: 1 },
+  hoursLabel: { fontSize: 12 },
+  hoursValue: { fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  step: { minWidth: 64, minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  stepText: { fontSize: 14, fontWeight: '600' },
+  segment: { flexDirection: 'row', padding: 4, borderRadius: sizes.radius + 2 },
+  segmentItem: { flex: 1, minHeight: 44, borderRadius: sizes.radius, alignItems: 'center', justifyContent: 'center' },
+  segmentSelected: { elevation: 2, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
+  segmentText: { fontSize: 15, fontWeight: '700' },
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingHorizontal: sizes.pad },
+  actionText: { fontSize: 16, fontWeight: '600' },
 });

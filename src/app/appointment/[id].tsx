@@ -39,7 +39,7 @@ export default function AppointmentScreen() {
   const theme = useTheme();
   const params = useLocalSearchParams<Params>();
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: theme.bg }]}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: theme.bgGrouped }]}>
       <KeyboardAvoidingView style={styles.screen} behavior="padding">
         {params.id === 'new' ? <NewAppointment params={params} /> : <ExistingAppointment id={params.id} />}
       </KeyboardAvoidingView>

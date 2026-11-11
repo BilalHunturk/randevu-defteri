@@ -16,7 +16,11 @@ test('haftanın yedi gününü, ayı ve günlerin randevu sayısını gösterir'
   expect(screen.getByText('Kasım 2026')).toBeTruthy();
   expect(screen.getByText('Pzt')).toBeTruthy();
   expect(screen.getByText('Paz')).toBeTruthy();
-  expect(screen.getByTestId('day-2026-11-10')).toHaveTextContent(/3/);
+  // Sayı nokta olarak çizilir; ekran okuyucu için etikette yazılıdır.
+  expect(screen.getByTestId('day-2026-11-10').props.accessibilityLabel).toBe('Salı 10, 3 randevu');
+  expect(screen.getByTestId('day-2026-11-11').props.accessibilityLabel).toBe('Çarşamba 11');
+  expect(screen.getAllByTestId('dot-2026-11-10')).toHaveLength(3);
+  expect(screen.queryAllByTestId('dot-2026-11-11')).toHaveLength(0);
   expect(screen.getByTestId('day-2026-11-10')).toBeSelected();
   expect(screen.getByTestId('day-2026-11-11')).not.toBeSelected();
 });

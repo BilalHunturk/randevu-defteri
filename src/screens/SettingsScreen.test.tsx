@@ -39,11 +39,11 @@ test('dilim uzunluğu tek dokunuşla değişir ve kaydedilir', async () => {
 
 test('çalışma saatleri 30 dakikalık adımlarla değişir ve kaydedilir', async () => {
   const repos = await open();
-  expect(screen.getByText('Çalışma başlangıcı: 09:00')).toBeTruthy();
+  expect(screen.getByLabelText('Çalışma başlangıcı: 09:00')).toBeTruthy();
   await fireEvent.press(screen.getByTestId('work-start-minus'));
   await fireEvent.press(screen.getByTestId('work-end-plus'));
-  expect(await screen.findByText('Çalışma başlangıcı: 08:30')).toBeTruthy();
-  expect(await screen.findByText('Çalışma bitişi: 19:30')).toBeTruthy();
+  expect(await screen.findByLabelText('Çalışma başlangıcı: 08:30')).toBeTruthy();
+  expect(await screen.findByLabelText('Çalışma bitişi: 19:30')).toBeTruthy();
   expect(await repos.settings.get()).toEqual({ workStartMinutes: 510, workEndMinutes: 1170, slotMinutes: 30 });
 });
 
@@ -53,7 +53,7 @@ test('bitişi başlangıca eşitleyen değişiklik kaydedilmez ve uyarı göster
   });
   await fireEvent.press(screen.getByTestId('work-end-minus'));
   expect(await screen.findByText('Bitiş saati başlangıçtan sonra olmalı')).toBeTruthy();
-  expect(screen.getByText('Çalışma bitişi: 09:30')).toBeTruthy();
+  expect(screen.getByLabelText('Çalışma bitişi: 09:30')).toBeTruthy();
   expect((await repos.settings.get()).workEndMinutes).toBe(570);
 });
 

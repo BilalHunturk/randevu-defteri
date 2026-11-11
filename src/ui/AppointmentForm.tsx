@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 
 import type { AppointmentPatch } from '@/data/appointmentsRepo';
@@ -12,6 +13,8 @@ import { tr } from '@/strings/tr';
 
 import { Stepper } from './Stepper';
 import { sizes, useTheme, type Theme } from './theme';
+
+type IconName = ComponentProps<typeof Ionicons>['name'];
 
 export type FormValue = EntryDraft & { status: AppointmentStatus };
 
@@ -114,11 +117,19 @@ export function AppointmentForm(props: Props) {
   const firstConflict = props.conflicts[0];
   const canSaveNew = value.text.trim() !== '';
 
+  const status = theme.status;
+
   return (
-    <View style={[styles.screen, { backgroundColor: theme.bg }]}>
-      <View style={[styles.header, { borderColor: theme.border }]}>
-        <Pressable testID="form-close" accessibilityRole="button" style={styles.headerButton} onPress={close}>
-          <Text style={[styles.headerLink, { color: theme.accent }]}>{`‹ ${tr.back}`}</Text>
+    <View style={[styles.screen, { backgroundColor: theme.bgGrouped }]}>
+      <View style={[styles.header, { backgroundColor: theme.bgGrouped }]}>
+        <Pressable
+          testID="form-close"
+          accessibilityRole="button"
+          accessibilityLabel={tr.back}
+          style={styles.headerButton}
+          onPress={close}>
+          <Ionicons name="chevron-back" size={24} color={theme.accent} />
+          <Text style={[styles.headerLink, { color: theme.accent }]}>{tr.back}</Text>
         </Pressable>
         <Text style={[styles.headerTitle, { color: theme.text }]}>{isNew ? tr.newAppointment : tr.appointment}</Text>
         {isNew ? (
@@ -131,169 +142,195 @@ export function AppointmentForm(props: Props) {
             <Text style={[styles.saveText, { color: theme.accentText }]}>{tr.save}</Text>
           </Pressable>
         ) : (
-          <View style={styles.headerButton} />
+          <View style={styles.headerSpacer} />
         )}
       </View>
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-        <Field
-          testID="form-text"
-          label={tr.textLabel}
-          theme={theme}
-          value={text}
-          autoFocus={isNew}
-          onChangeText={(t) => {
-            setText(t);
-            if (isNew) onPatch({ text: t });
-          }}
-          onBlur={isNew ? undefined : commitText}
-        />
-
-        {firstConflict ? (
-          <Text style={[styles.warning, { backgroundColor: theme.warningBg, color: theme.warningText }]}>
-            {`${tr.conflictWarning}: ${formatMinutes(firstConflict.startMinutes)} ${firstConflict.text}`}
-          </Text>
-        ) : null}
-
-        <Text style={[styles.label, { color: theme.textMuted }]}>{tr.date}</Text>
-        <Pressable
-          testID="form-date"
-          accessibilityRole="button"
-          style={[styles.box, { borderColor: theme.border }]}
-          onPress={props.onPickDate}>
-          <Text style={[styles.boxText, { color: theme.text }]}>{formatDayTitle(value.date)}</Text>
-        </Pressable>
-
-        <Text style={[styles.label, { color: theme.textMuted }]}>
-          {`${tr.startTime}: ${formatMinutes(value.startMinutes)}`}
-        </Text>
-        <View style={styles.stepperRow}>
-          <Stepper
-            idPrefix="time-step"
-            onStep={(delta) => {
-              const next = stepStart(value, delta);
-              onPatch({ startMinutes: next.startMinutes, durationMinutes: next.durationMinutes });
+        <View style={[styles.card, { backgroundColor: theme.card }]}>
+          <TextInput
+            testID="form-text"
+            accessibilityLabel={tr.textLabel}
+            value={text}
+            autoFocus={isNew}
+            placeholder={tr.textLabel}
+            placeholderTextColor={theme.textFaint}
+            multiline
+            style={[styles.titleInput, { color: theme.text }]}
+            onChangeText={(t) => {
+              setText(t);
+              if (isNew) onPatch({ text: t });
             }}
+            onBlur={isNew ? undefined : commitText}
           />
+          {firstConflict ? (
+            <View style={[styles.warning, { backgroundColor: theme.warningBg }]}>
+              <Ionicons name="warning-outline" size={16} color={theme.warningText} />
+              <Text style={[styles.warningText, { color: theme.warningText }]}>
+                {`${tr.conflictWarning}: ${formatMinutes(firstConflict.startMinutes)} ${firstConflict.text}`}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
-        <Text style={[styles.label, { color: theme.textMuted }]}>
-          {`${tr.duration}: ${formatDuration(value.durationMinutes)}`}
-        </Text>
-        <View style={styles.wrapRow}>
-          {DURATION_PRESETS.map((minutes) => {
-            const selected = value.durationMinutes === minutes;
-            return (
-              <Pressable
-                key={minutes}
-                testID={`form-duration-${minutes}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                style={[
-                  styles.chip,
-                  { borderColor: selected ? theme.accent : theme.border },
-                  selected && { backgroundColor: theme.accent },
-                ]}
-                onPress={() => onPatch({ durationMinutes: stepDuration(value, minutes - value.durationMinutes).durationMinutes })}>
-                <Text style={[styles.chipText, { color: selected ? theme.accentText : theme.text }]}>
-                  {formatDuration(minutes)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <View style={styles.stepperRow}>
-          <Stepper
-            idPrefix="duration-step"
-            onStep={(delta) => onPatch({ durationMinutes: stepDuration(value, delta).durationMinutes })}
-          />
+        <SectionTitle theme={theme} label={tr.when} />
+        <View style={[styles.card, styles.cardFlush, { backgroundColor: theme.card }]}>
+          <Pressable
+            testID="form-date"
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.surface }]}
+            onPress={props.onPickDate}>
+            <Ionicons name="calendar-outline" size={22} color={theme.textMuted} />
+            <Text style={[styles.rowText, { color: theme.text }]}>{formatDayTitle(value.date)}</Text>
+            <Ionicons name="chevron-forward" size={18} color={theme.textFaint} />
+          </Pressable>
+          <Divider theme={theme} />
+          <View style={styles.row}>
+            <Ionicons name="time-outline" size={22} color={theme.textMuted} />
+            <View style={styles.valueBlock}>
+              <Text style={[styles.valueLabel, { color: theme.textMuted }]}>{tr.startTime}</Text>
+              <Text style={[styles.value, { color: theme.text }]}>{formatMinutes(value.startMinutes)}</Text>
+            </View>
+            <Stepper
+              compact
+              idPrefix="time-step"
+              onStep={(delta) => {
+                const next = stepStart(value, delta);
+                onPatch({ startMinutes: next.startMinutes, durationMinutes: next.durationMinutes });
+              }}
+            />
+          </View>
+          <Divider theme={theme} />
+          <View style={styles.row}>
+            <Ionicons name="hourglass-outline" size={22} color={theme.textMuted} />
+            <View style={styles.valueBlock}>
+              <Text style={[styles.valueLabel, { color: theme.textMuted }]}>{tr.duration}</Text>
+              <Text style={[styles.value, { color: theme.text }]}>{formatDuration(value.durationMinutes)}</Text>
+            </View>
+            <Stepper
+              compact
+              idPrefix="duration-step"
+              onStep={(delta) => onPatch({ durationMinutes: stepDuration(value, delta).durationMinutes })}
+            />
+          </View>
+          <ScrollView
+            horizontal
+            keyboardShouldPersistTaps="handled"
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chips}>
+            {DURATION_PRESETS.map((minutes) => {
+              const selected = value.durationMinutes === minutes;
+              return (
+                <Pressable
+                  key={minutes}
+                  testID={`form-duration-${minutes}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  style={[
+                    styles.chip,
+                    { backgroundColor: selected ? theme.accent : theme.surface },
+                  ]}
+                  onPress={() =>
+                    onPatch({ durationMinutes: stepDuration(value, minutes - value.durationMinutes).durationMinutes })
+                  }>
+                  <Text style={[styles.chipText, { color: selected ? theme.accentText : theme.text }]}>
+                    {formatDuration(minutes)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
 
-        <Field
-          testID="form-phone"
-          label={tr.phone}
-          theme={theme}
-          value={phone}
-          keyboardType="phone-pad"
-          onChangeText={(t) => {
-            setPhone(t);
-            if (isNew) onPatch({ phone: blankToNull(t) });
-          }}
-          onBlur={isNew ? undefined : commitPhone}
-        />
-        {call || whatsapp ? (
-          <View style={styles.wrapRow}>
+        <SectionTitle theme={theme} label={tr.details} />
+        <View style={[styles.card, styles.cardFlush, { backgroundColor: theme.card }]}>
+          <InputRow
+            testID="form-phone"
+            icon="call-outline"
+            label={tr.phone}
+            theme={theme}
+            value={phone}
+            keyboardType="phone-pad"
+            onChangeText={(t) => {
+              setPhone(t);
+              if (isNew) onPatch({ phone: blankToNull(t) });
+            }}
+            onBlur={isNew ? undefined : commitPhone}>
             {call ? (
-              <Action testID="action-call" label={tr.call} theme={theme} onPress={() => props.onOpenUrl(call)} />
+              <RoundAction testID="action-call" icon="call" label={tr.call} color={status.done.strong} theme={theme} onPress={() => props.onOpenUrl(call)} />
             ) : null}
             {whatsapp ? (
-              <Action
+              <RoundAction
                 testID="action-whatsapp"
+                icon="logo-whatsapp"
                 label={tr.whatsapp}
+                color="#25D366"
                 theme={theme}
                 onPress={() => props.onOpenUrl(whatsapp)}
               />
             ) : null}
-          </View>
-        ) : null}
-
-        <Field
-          testID="form-address"
-          label={tr.address}
-          theme={theme}
-          value={address}
-          onChangeText={(t) => {
-            setAddress(t);
-            if (isNew) onPatch({ address: blankToNull(t) });
-          }}
-          onBlur={isNew ? undefined : commitAddress}
-        />
-        {value.address ? (
-          <View style={styles.wrapRow}>
-            <Action
-              testID="action-map"
-              label={tr.openMap}
-              theme={theme}
-              onPress={() => props.onOpenUrl(mapsUrl(value.address ?? ''))}
-            />
-          </View>
-        ) : null}
-
-        <Field
-          testID="form-price"
-          label={tr.price}
-          theme={theme}
-          value={price}
-          keyboardType="decimal-pad"
-          onChangeText={(t) => {
-            setPrice(t);
-            if (isNew) onPatch({ price: parsePrice(t) });
-          }}
-          onBlur={isNew ? undefined : commitPrice}
-        />
-        {value.price !== null ? (
-          <Text style={[styles.hint, { color: theme.textMuted }]}>{formatPrice(value.price)}</Text>
-        ) : null}
+          </InputRow>
+          <Divider theme={theme} />
+          <InputRow
+            testID="form-address"
+            icon="location-outline"
+            label={tr.address}
+            theme={theme}
+            value={address}
+            onChangeText={(t) => {
+              setAddress(t);
+              if (isNew) onPatch({ address: blankToNull(t) });
+            }}
+            onBlur={isNew ? undefined : commitAddress}>
+            {value.address ? (
+              <RoundAction
+                testID="action-map"
+                icon="navigate"
+                label={tr.openMap}
+                color={theme.accent}
+                theme={theme}
+                onPress={() => props.onOpenUrl(mapsUrl(value.address ?? ''))}
+              />
+            ) : null}
+          </InputRow>
+          <Divider theme={theme} />
+          <InputRow
+            testID="form-price"
+            icon="cash-outline"
+            label={tr.price}
+            theme={theme}
+            value={price}
+            keyboardType="decimal-pad"
+            onChangeText={(t) => {
+              setPrice(t);
+              if (isNew) onPatch({ price: parsePrice(t) });
+            }}
+            onBlur={isNew ? undefined : commitPrice}>
+            {value.price !== null ? (
+              <Text style={[styles.priceHint, { color: theme.textMuted }]}>{formatPrice(value.price)}</Text>
+            ) : null}
+          </InputRow>
+        </View>
 
         {isNew ? null : (
           <>
-            <Text style={[styles.label, { color: theme.textMuted }]}>{tr.status}</Text>
-            <View style={styles.wrapRow}>
-              {STATUS_BUTTONS.map(({ status, label }) => {
-                const selected = value.status === status;
+            <SectionTitle theme={theme} label={tr.status} />
+            <View style={styles.statusRow}>
+              {STATUS_BUTTONS.map(({ status: s, label }) => {
+                const selected = value.status === s;
                 return (
                   <Pressable
-                    key={status}
-                    testID={`status-${status}`}
+                    key={s}
+                    testID={`status-${s}`}
                     accessibilityRole="button"
                     accessibilityState={{ selected }}
                     style={[
                       styles.statusButton,
-                      { borderColor: selected ? theme.accent : theme.border },
-                      selected && { backgroundColor: theme.accent },
+                      { backgroundColor: selected ? status[s].strong : theme.card },
                     ]}
-                    onPress={() => onPatch({ status: selected ? 'planned' : status })}>
-                    <Text style={[styles.chipText, { color: selected ? theme.accentText : theme.text }]}>{label}</Text>
+                    onPress={() => onPatch({ status: selected ? 'planned' : s })}>
+                    <Ionicons name={STATUS_ICONS[s]} size={20} color={selected ? '#FFFFFF' : status[s].strong} />
+                    <Text style={[styles.statusText, { color: selected ? '#FFFFFF' : theme.text }]}>{label}</Text>
                   </Pressable>
                 );
               })}
@@ -301,9 +338,14 @@ export function AppointmentForm(props: Props) {
             <Pressable
               testID="form-delete"
               accessibilityRole="button"
-              style={[styles.delete, { borderColor: theme.danger }]}
+              style={({ pressed }) => [
+                styles.card,
+                styles.deleteRow,
+                { backgroundColor: pressed ? theme.dangerSoft : theme.card },
+              ]}
               onPress={props.onDelete}>
-              <Text style={[styles.chipText, { color: theme.danger }]}>{tr.delete}</Text>
+              <Ionicons name="trash-outline" size={20} color={theme.danger} />
+              <Text style={[styles.deleteText, { color: theme.danger }]}>{tr.delete}</Text>
             </Pressable>
           </>
         )}
@@ -312,42 +354,68 @@ export function AppointmentForm(props: Props) {
   );
 }
 
-function Field(props: {
+const STATUS_ICONS: Record<AppointmentStatus, IconName> = {
+  planned: 'ellipse-outline',
+  done: 'checkmark-circle',
+  noShow: 'close-circle',
+  cancelled: 'ban-outline',
+};
+
+function SectionTitle({ theme, label }: { theme: Theme; label: string }) {
+  return <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>{label.toLocaleUpperCase('tr')}</Text>;
+}
+
+function Divider({ theme }: { theme: Theme }) {
+  return <View style={[styles.divider, { backgroundColor: theme.border }]} />;
+}
+
+function InputRow(props: {
   testID: string;
+  icon: IconName;
   label: string;
   theme: Theme;
   value: string;
   keyboardType?: KeyboardTypeOptions;
-  autoFocus?: boolean;
   onChangeText(text: string): void;
   onBlur?: () => void;
+  children?: ReactNode;
 }) {
   const { theme } = props;
   return (
-    <>
-      <Text style={[styles.label, { color: theme.textMuted }]}>{props.label}</Text>
+    <View style={styles.row}>
+      <Ionicons name={props.icon} size={22} color={theme.textMuted} />
       <TextInput
         testID={props.testID}
         accessibilityLabel={props.label}
         value={props.value}
-        autoFocus={props.autoFocus}
+        placeholder={props.label}
+        placeholderTextColor={theme.textFaint}
         keyboardType={props.keyboardType}
-        style={[styles.box, styles.boxText, { borderColor: theme.border, color: theme.text }]}
+        style={[styles.input, { color: theme.text }]}
         onChangeText={props.onChangeText}
         onBlur={props.onBlur}
       />
-    </>
+      {props.children}
+    </View>
   );
 }
 
-function Action(props: { testID: string; label: string; theme: Theme; onPress(): void }) {
+function RoundAction(props: {
+  testID: string;
+  icon: IconName;
+  label: string;
+  color: string;
+  theme: Theme;
+  onPress(): void;
+}) {
   return (
     <Pressable
       testID={props.testID}
       accessibilityRole="button"
-      style={[styles.chip, { borderColor: props.theme.accent }]}
+      accessibilityLabel={props.label}
+      style={({ pressed }) => [styles.round, { backgroundColor: props.theme.surface }, pressed && { opacity: 0.6 }]}
       onPress={props.onPress}>
-      <Text style={[styles.chipText, { color: props.theme.accent }]}>{props.label}</Text>
+      <Ionicons name={props.icon} size={20} color={props.color} />
     </Pressable>
   );
 }
@@ -358,60 +426,52 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 4,
+    minHeight: 52,
   },
-  headerButton: { minWidth: 80, minHeight: sizes.touch, paddingHorizontal: 8, justifyContent: 'center' },
+  headerButton: { flexDirection: 'row', alignItems: 'center', minWidth: 88, minHeight: sizes.touch, paddingRight: 8 },
+  headerSpacer: { minWidth: 88 },
   headerLink: { fontSize: 17, fontWeight: '600' },
   headerTitle: { fontSize: 17, fontWeight: '700' },
   saveButton: {
     minWidth: 80,
     minHeight: 40,
-    paddingHorizontal: 14,
-    borderRadius: sizes.radius,
+    marginRight: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
   saveText: { fontSize: 16, fontWeight: '700' },
-  body: { padding: sizes.pad, paddingBottom: 48, gap: 6 },
-  label: { fontSize: 14, marginTop: 10 },
-  box: {
-    minHeight: sizes.touch,
-    borderWidth: 1,
-    borderRadius: sizes.radius,
-    paddingHorizontal: 12,
-    justifyContent: 'center',
-  },
-  boxText: { fontSize: 17 },
-  hint: { fontSize: 14 },
-  warning: { fontSize: 14, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, overflow: 'hidden' },
-  stepperRow: { flexDirection: 'row' },
-  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: {
-    minHeight: 44,
-    minWidth: sizes.touch,
-    paddingHorizontal: 12,
-    borderRadius: 22,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  body: { paddingHorizontal: sizes.pad, paddingBottom: 48, paddingTop: 4 },
+  card: { borderRadius: sizes.radiusLarge, padding: sizes.pad },
+  cardFlush: { paddingVertical: 4, paddingHorizontal: 0, overflow: 'hidden' },
+  titleInput: { fontSize: 21, fontWeight: '700', minHeight: 44, padding: 0 },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, padding: 10, borderRadius: 10 },
+  warningText: { flex: 1, fontSize: 14 },
+  sectionTitle: { fontSize: 13, fontWeight: '700', letterSpacing: 0.4, marginTop: 22, marginBottom: 8, marginLeft: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: sizes.pad, paddingVertical: 6 },
+  rowText: { flex: 1, fontSize: 17 },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: 50 },
+  valueBlock: { flex: 1 },
+  valueLabel: { fontSize: 12 },
+  value: { fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  chips: { gap: 6, paddingHorizontal: sizes.pad, paddingTop: 2, paddingBottom: 12 },
+  chip: { minHeight: 40, minWidth: 52, paddingHorizontal: 14, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   chipText: { fontSize: 15, fontWeight: '600' },
+  input: { flex: 1, fontSize: 17, minHeight: 44, padding: 0 },
+  round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  priceHint: { fontSize: 14 },
+  statusRow: { flexDirection: 'row', gap: 8 },
   statusButton: {
-    flexGrow: 1,
-    minHeight: sizes.touch,
-    paddingHorizontal: 12,
-    borderRadius: sizes.radius,
-    borderWidth: 1,
+    flex: 1,
+    minHeight: 64,
+    borderRadius: sizes.radiusLarge,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 4,
   },
-  delete: {
-    marginTop: 24,
-    minHeight: sizes.touch,
-    borderRadius: sizes.radius,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  statusText: { fontSize: 14, fontWeight: '700' },
+  deleteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 24, minHeight: 52, paddingVertical: 0 },
+  deleteText: { fontSize: 16, fontWeight: '700' },
 });
