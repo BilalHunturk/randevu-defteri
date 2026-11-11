@@ -55,6 +55,7 @@ export function SettingsScreen() {
       if (text === null) return;
       file = parseBackup(text);
     } catch (e) {
+      if (!(e instanceof BackupError)) console.warn('Yedek dosyası okunamadı', e);
       notify(e instanceof BackupError ? tr.backupInvalid : tr.backupFailed);
       return;
     }

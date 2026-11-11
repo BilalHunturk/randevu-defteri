@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { AppState, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, BackHandler, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { buildDayRows } from '@/domain/dayRows';
@@ -17,12 +17,14 @@ import { DayPage } from '@/ui/DayPage';
 import { EntryBar } from '@/ui/EntryBar';
 import { sizes, useTheme } from '@/ui/theme';
 import { useHorizontalSwipe } from '@/ui/useHorizontalSwipe';
+import { useKeyboardVisible } from '@/ui/useKeyboardVisible';
 import { WeekStrip } from '@/ui/WeekStrip';
 
 /** Ana ekran: bugünün sayfası. */
 export default function DayScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
   const [today, setToday] = useState(() => toDateKey(new Date()));
   const [date, setDate] = useState(today);
   const [picking, setPicking] = useState(false);
@@ -42,6 +44,17 @@ export default function DayScreen() {
     });
     return () => sub.remove();
   }, []);
+
+  // Android'in geri tuşu, giriş açıkken uygulamadan çıkmak yerine önce girişi kapatır.
+  const entryOpen = draftState !== null;
+  useEffect(() => {
+    if (!entryOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setDraft(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [entryOpen]);
 
   const settings = useSettings();
   const repos = useRepos();
@@ -162,15 +175,18 @@ export default function DayScreen() {
           )}
         </View>
         {draft ? (
-          <EntryBar
-            draft={draft}
-            suggestions={suggestions}
-            conflicts={findOverlaps(draft, appointments)}
-            onChange={setDraft}
-            onSave={save}
-            onMore={openFullForm}
-            onCancel={() => setDraft(null)}
-          />
+          // Klavye kapalıyken çubuk telefonun gezinme çubuğunun altında kalmasın.
+          <View style={{ paddingBottom: keyboardVisible ? 0 : insets.bottom }}>
+            <EntryBar
+              draft={draft}
+              suggestions={suggestions}
+              conflicts={findOverlaps(draft, appointments)}
+              onChange={setDraft}
+              onSave={save}
+              onMore={openFullForm}
+              onCancel={() => setDraft(null)}
+            />
+          </View>
         ) : null}
       </KeyboardAvoidingView>
       {picking ? <DatePick value={date} onPick={setDate} onClose={() => setPicking(false)} /> : null}
