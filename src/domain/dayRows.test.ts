@@ -1,6 +1,15 @@
 import { ap } from '../../test/factories';
-import { buildDayRows } from './dayRows';
+import { buildDayRows, rowStartFor } from './dayRows';
 import { DEFAULT_SETTINGS } from './types';
+
+test('rowStartFor saatin düştüğü satırı bulur; sayfanın dışındaysa en yakın ucu verir', () => {
+  const rows = buildDayRows(DEFAULT_SETTINGS, []);
+  expect(rowStartFor(rows, 1000)).toBe(990);
+  expect(rowStartFor(rows, 540)).toBe(540);
+  expect(rowStartFor(rows, 300)).toBe(540);
+  expect(rowStartFor(rows, 1400)).toBe(1110);
+  expect(rowStartFor([], 600)).toBeNull();
+});
 
 test('boş gün: 09:00–19:00 arası 20 satır', () => {
   const rows = buildDayRows(DEFAULT_SETTINGS, []);

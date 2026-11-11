@@ -87,5 +87,12 @@ export const tr = {
   backupInvalid: 'Bu dosya bir Randevu Defteri yedeği değil ya da bozuk',
   backupFailed: 'İşlem tamamlanamadı. Yeniden deneyin.',
 
+  undo: 'Geri al',
+  undoDone: 'Tamamlandı olarak işaretlendi',
+  undoNoShow: 'Gelmedi olarak işaretlendi',
+  undoCancelled: 'İptal edildi',
+  undoPlanned: 'Durum kaldırıldı',
+  undoDeleted: 'Silindi',
+
   dbError: 'Randevular açılamadı. Uygulamayı kapatıp yeniden açın.',
 } as const;

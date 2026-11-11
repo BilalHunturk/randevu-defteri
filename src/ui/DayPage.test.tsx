@@ -47,6 +47,28 @@ test('dilim sınırında başlamayan ya da dilimden uzun randevunun saati yazıl
   expect(screen.queryByText('10:00–10:30')).toBeNull();
 });
 
+test('randevuya uzun basınca menü istenir, ayrıntı açılmaz', async () => {
+  const onMenu = jest.fn();
+  const onOpen = jest.fn();
+  await render(
+    <DayPage rows={buildDayRows(DEFAULT_SETTINGS, [ap({ id: 'a' })])} {...noop} onOpen={onOpen} onMenu={onMenu} />,
+  );
+  await fireEvent(screen.getByTestId('appt-a'), 'longPress');
+  expect(onMenu).toHaveBeenCalledWith('a');
+  expect(onOpen).not.toHaveBeenCalled();
+});
+
+test('şimdi çizgisi yalnızca saat verilince ve o saatin satırında görünür', async () => {
+  const rows = buildDayRows(DEFAULT_SETTINGS, []);
+  const view = await render(<DayPage rows={rows} {...noop} />);
+  expect(screen.queryByTestId('now-line')).toBeNull();
+  await view.rerender(<DayPage rows={rows} {...noop} nowMinutes={1000} />);
+  expect(screen.getByTestId('now-line')).toBeTruthy();
+  expect(screen.getByTestId('row-990')).toContainElement(screen.getByTestId('now-line'));
+  await view.rerender(<DayPage rows={rows} {...noop} nowMinutes={300} />);
+  expect(screen.queryByTestId('now-line')).toBeNull();
+});
+
 test('tamamlanan randevunun tiki işaretli görünür', async () => {
   await render(<DayPage rows={buildDayRows(DEFAULT_SETTINGS, [ap({ id: 'a', status: 'done' })])} {...noop} />);
   expect(screen.getByTestId('tick-a')).toBeChecked();

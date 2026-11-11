@@ -149,6 +149,11 @@ export function useMutations() {
         await appointments.remove(id);
         bump();
       },
+      /** Silinen randevuyu geri getirir. */
+      async undoRemove(id: string): Promise<void> {
+        await appointments.restore(id);
+        bump();
+      },
       async saveSettings(s: Settings): Promise<void> {
         await settingsRepo.save(s);
         setSettings(s);

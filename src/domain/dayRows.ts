@@ -10,6 +10,16 @@ export interface DayRow {
   continuing: Appointment[];
 }
 
+/** Verilen saatin düştüğü satırın başlangıcı; sayfanın dışındaysa en yakın uçtaki satır. */
+export function rowStartFor(rows: DayRow[], minutes: number): number | null {
+  if (rows.length === 0) return null;
+  let found = rows[0].startMinutes;
+  for (const row of rows) {
+    if (row.startMinutes <= minutes) found = row.startMinutes;
+  }
+  return found;
+}
+
 /**
  * Gün sayfasının satırları. Aralık çalışma saatleridir; daha erken başlayan
  * ya da daha geç biten randevu varsa onu kapsayacak kadar uzar.

@@ -35,7 +35,7 @@ export function SettingsScreen() {
     } catch (e) {
       // Geçersiz değer kaydedilmez; ekran önceki değerde kalır.
       if (e instanceof ValidationError) setInvalidHours(true);
-      else throw e;
+      else notify(tr.backupFailed);
     }
   }
 

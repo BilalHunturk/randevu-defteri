@@ -1,6 +1,7 @@
+import { useEffect, useRef, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import type { DayRow } from '@/domain/dayRows';
+import { rowStartFor, type DayRow } from '@/domain/dayRows';
 import { formatMinutes } from '@/domain/time';
 import type { Appointment } from '@/domain/types';
 import { tr } from '@/strings/tr';
@@ -12,22 +13,64 @@ interface Props {
   onAddAt(startMinutes: number): void;
   onOpen(id: string): void;
   onToggleDone(id: string): void;
+  /** Randevuya uzun basılınca. */
+  onMenu?(id: string): void;
+  /** Bugünün sayfasında şu anki saat; "şimdi" çizgisini çizer. */
+  nowMinutes?: number | null;
+  /** `token` her değiştiğinde sayfa bu saatin satırına kayar. */
+  focus?: { minutes: number; token: number } | null;
 }
 
 /** Defter sayfası: yukarıdan aşağı saat dilimleri. */
-export function DayPage({ rows, onAddAt, onOpen, onToggleDone }: Props) {
+export function DayPage({ rows, onAddAt, onOpen, onToggleDone, onMenu, nowMinutes = null, focus = null }: Props) {
   const theme = useTheme();
   const slot = rows.length > 1 ? rows[1].startMinutes - rows[0].startMinutes : 0;
 
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const rowY = useRef(new Map<number, number>());
+  const pending = useRef<number | null>(null);
+
+  function scrollToRow(start: number) {
+    const y = rowY.current.get(start);
+    if (y === undefined) {
+      // Satır henüz yerleşmedi; yerleşince kayılır.
+      pending.current = start;
+      return;
+    }
+    pending.current = null;
+    // Bir satır yukarıdan başlat ki bağlam görünsün.
+    scroll.current?.scrollTo({ y: Math.max(0, y - sizes.rowMin), animated: true });
+  }
+
+  const focusToken = focus?.token;
+  useEffect(() => {
+    if (!focus) return;
+    const start = rowStartFor(rows, focus.minutes);
+    if (start !== null) scrollToRow(start);
+    // Yalnızca yeni bir odak isteği geldiğinde kayar; satırlar değişti diye kaymaz.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusToken]);
+
+  const last = rows[rows.length - 1];
+  const nowRow =
+    nowMinutes !== null && rows.length > 0 && nowMinutes >= rows[0].startMinutes && nowMinutes < last.startMinutes + (slot || 1440)
+      ? rowStartFor(rows, nowMinutes)
+      : null;
+
   return (
-    <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={styles.content}>
+    <ScrollView ref={scroll} keyboardShouldPersistTaps="always" contentContainerStyle={styles.content}>
       {rows.map((row) => {
         const time = formatMinutes(row.startMinutes);
         const busy = row.continuing.length > 0;
         return (
           <View
             key={row.startMinutes}
-            style={[styles.row, { borderColor: theme.border, backgroundColor: busy ? theme.busy : theme.bg }]}>
+            testID={`row-${row.startMinutes}`}
+            style={[styles.row, { borderColor: theme.border, backgroundColor: busy ? theme.busy : theme.bg }]}
+            onLayout={(e) => {
+              rowY.current.set(row.startMinutes, e.nativeEvent.layout.y);
+              if (pending.current === row.startMinutes) scrollToRow(row.startMinutes);
+            }}>
             <Text style={[styles.time, { color: theme.textMuted }]}>{time}</Text>
             {row.starting.length === 0 ? (
               <Pressable
@@ -48,6 +91,7 @@ export function DayPage({ rows, onAddAt, onOpen, onToggleDone }: Props) {
                       showTime={a.startMinutes !== row.startMinutes || a.durationMinutes > slot}
                       onOpen={onOpen}
                       onToggleDone={onToggleDone}
+                      onMenu={onMenu}
                     />
                   ))}
                 </View>
@@ -61,6 +105,16 @@ export function DayPage({ rows, onAddAt, onOpen, onToggleDone }: Props) {
                 </Pressable>
               </>
             )}
+            {nowRow === row.startMinutes && nowMinutes !== null ? (
+              <View
+                testID="now-line"
+                pointerEvents="none"
+                style={[
+                  styles.nowLine,
+                  { backgroundColor: theme.danger, top: `${((nowMinutes - row.startMinutes) / (slot || 1440)) * 100}%` },
+                ]}
+              />
+            ) : null}
           </View>
         );
       })}
@@ -74,8 +128,9 @@ function Card(props: {
   showTime: boolean;
   onOpen(id: string): void;
   onToggleDone(id: string): void;
+  onMenu?(id: string): void;
 }) {
-  const { a, theme } = props;
+  const { a, theme, onMenu } = props;
   const done = a.status === 'done';
   const cancelled = a.status === 'cancelled';
   const faded = done || cancelled || a.status === 'noShow';
@@ -92,7 +147,8 @@ function Card(props: {
       testID={`appt-${a.id}`}
       accessibilityRole="button"
       style={[styles.card, { backgroundColor: theme.surface }]}
-      onPress={() => props.onOpen(a.id)}>
+      onPress={() => props.onOpen(a.id)}
+      onLongPress={onMenu ? () => onMenu(a.id) : undefined}>
       <Pressable
         testID={`tick-${a.id}`}
         accessibilityRole="checkbox"
@@ -141,6 +197,7 @@ const styles = StyleSheet.create({
   cards: { flex: 1, paddingVertical: 4, gap: 4 },
   addMore: { width: sizes.touch, alignItems: 'center', justifyContent: 'center' },
   plus: { fontSize: 22 },
+  nowLine: { position: 'absolute', left: 56, right: 0, height: 2, borderRadius: 1 },
   card: { flexDirection: 'row', alignItems: 'center', borderRadius: sizes.radius, minHeight: sizes.touch },
   tickArea: { width: sizes.touch, height: sizes.touch, alignItems: 'center', justifyContent: 'center' },
   tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },

@@ -56,6 +56,17 @@ test('remove sonrası listede ve get içinde görünmez, exportAll içinde durur
   expect(kept.updatedAt > a.updatedAt).toBe(true);
 });
 
+test('restore silinen randevuyu geri getirir', async () => {
+  const { repo, clock } = await setup();
+  const a = await repo.create(draft({ text: 'İlhan abi' }));
+  await repo.remove(a.id);
+  clock.advance(60_000);
+  await repo.restore(a.id);
+  const back = await repo.get(a.id);
+  expect(back).toMatchObject({ text: 'İlhan abi', deletedAt: null });
+  expect(back!.updatedAt > a.updatedAt).toBe(true);
+});
+
 test('countsByDate iptal ve silinmişi saymaz, boş gün için 0 döner', async () => {
   const { repo } = await setup();
   await repo.create(draft({ text: 'a' }));

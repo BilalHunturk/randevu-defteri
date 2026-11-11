@@ -13,6 +13,8 @@ export interface AppointmentsRepo {
   update(id: string, patch: AppointmentPatch): Promise<Appointment>;
   /** Kaydı silindi diye işaretler. */
   remove(id: string): Promise<void>;
+  /** Silindi işaretini kaldırır ("Geri al" için). */
+  restore(id: string): Promise<void>;
   /** Silinmişse null. */
   get(id: string): Promise<Appointment | null>;
   /** Silinmemişler, başlangıca göre. */
@@ -158,6 +160,13 @@ export function createAppointmentsRepo(
       const stamp = deps.now().toISOString();
       // updated_at de yazılır ki eski bir yedek silinmiş kaydı geri getirmesin.
       await db.run('UPDATE appointments SET deleted_at = ?, updated_at = ? WHERE id = ?', [stamp, stamp, id]);
+    },
+
+    async restore(id) {
+      await db.run('UPDATE appointments SET deleted_at = NULL, updated_at = ? WHERE id = ?', [
+        deps.now().toISOString(),
+        id,
+      ]);
     },
 
     async listByDate(date) {
