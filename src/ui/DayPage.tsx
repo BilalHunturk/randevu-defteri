@@ -13,8 +13,10 @@ interface Props {
   onAddAt(startMinutes: number): void;
   onOpen(id: string): void;
   onToggleDone(id: string): void;
-  /** Randevuya uzun basılınca. */
-  onMenu?(id: string): void;
+  /** Randevuya uzun basılınca; parmağın ekrandaki yüksekliğiyle. */
+  onMenu?(id: string, pageY: number): void;
+  /** false iken sayfa kaymaz (basılı tutup çubukta sürüklerken). */
+  scrollEnabled?: boolean;
   /** Bugünün sayfasında şu anki saat; "şimdi" çizgisini çizer. */
   nowMinutes?: number | null;
   /** `token` her değiştiğinde sayfa bu saatin satırına kayar. */
@@ -22,7 +24,16 @@ interface Props {
 }
 
 /** Defter sayfası: yukarıdan aşağı saat dilimleri. */
-export function DayPage({ rows, onAddAt, onOpen, onToggleDone, onMenu, nowMinutes = null, focus = null }: Props) {
+export function DayPage({
+  rows,
+  onAddAt,
+  onOpen,
+  onToggleDone,
+  onMenu,
+  scrollEnabled = true,
+  nowMinutes = null,
+  focus = null,
+}: Props) {
   const theme = useTheme();
   const slot = rows.length > 1 ? rows[1].startMinutes - rows[0].startMinutes : 0;
 
@@ -58,7 +69,11 @@ export function DayPage({ rows, onAddAt, onOpen, onToggleDone, onMenu, nowMinute
       : null;
 
   return (
-    <ScrollView ref={scroll} keyboardShouldPersistTaps="always" contentContainerStyle={styles.content}>
+    <ScrollView
+      ref={scroll}
+      scrollEnabled={scrollEnabled}
+      keyboardShouldPersistTaps="always"
+      contentContainerStyle={styles.content}>
       {rows.map((row) => {
         const time = formatMinutes(row.startMinutes);
         const busy = row.continuing.length > 0;
@@ -128,7 +143,7 @@ function Card(props: {
   showTime: boolean;
   onOpen(id: string): void;
   onToggleDone(id: string): void;
-  onMenu?(id: string): void;
+  onMenu?(id: string, pageY: number): void;
 }) {
   const { a, theme, onMenu } = props;
   const done = a.status === 'done';
@@ -148,7 +163,8 @@ function Card(props: {
       accessibilityRole="button"
       style={[styles.card, { backgroundColor: theme.surface }]}
       onPress={() => props.onOpen(a.id)}
-      onLongPress={onMenu ? () => onMenu(a.id) : undefined}>
+      delayLongPress={400}
+      onLongPress={onMenu ? (e) => onMenu(a.id, e?.nativeEvent?.pageY ?? 0) : undefined}>
       <Pressable
         testID={`tick-${a.id}`}
         accessibilityRole="checkbox"

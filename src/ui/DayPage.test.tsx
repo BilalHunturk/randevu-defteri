@@ -53,8 +53,8 @@ test('randevuya uzun basınca menü istenir, ayrıntı açılmaz', async () => {
   await render(
     <DayPage rows={buildDayRows(DEFAULT_SETTINGS, [ap({ id: 'a' })])} {...noop} onOpen={onOpen} onMenu={onMenu} />,
   );
-  await fireEvent(screen.getByTestId('appt-a'), 'longPress');
-  expect(onMenu).toHaveBeenCalledWith('a');
+  await fireEvent(screen.getByTestId('appt-a'), 'longPress', { nativeEvent: { pageX: 120, pageY: 480 } });
+  expect(onMenu).toHaveBeenCalledWith('a', 480);
   expect(onOpen).not.toHaveBeenCalled();
 });
 

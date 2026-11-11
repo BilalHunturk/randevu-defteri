@@ -1,6 +1,16 @@
+import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { AppState, BackHandler, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  AppState,
+  BackHandler,
+  KeyboardAvoidingView,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { buildDayRows } from '@/domain/dayRows';
@@ -12,9 +22,10 @@ import type { Appointment, AppointmentStatus, Suggestion } from '@/domain/types'
 import { useDayAppointments, useMutations, useRepos, useSettings, useWeekCounts } from '@/state/AppData';
 import { formatDayTitle } from '@/strings/format';
 import { tr } from '@/strings/tr';
-import { AppointmentMenu } from '@/ui/AppointmentMenu';
 import { DatePick } from '@/ui/DatePick';
 import { DayPage } from '@/ui/DayPage';
+import { ReactionBar } from '@/ui/ReactionBar';
+import { barGeometry, hoveredIndex, placeBar, REACTIONS, type Reaction } from '@/ui/reactionGeometry';
 import { EntryBar } from '@/ui/EntryBar';
 import { sizes, useTheme } from '@/ui/theme';
 import { UndoBar } from '@/ui/UndoBar';
@@ -49,7 +60,15 @@ export default function DayScreen() {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [nowMinutes, setNowMinutes] = useState(minutesOfDay);
   const [focus, setFocus] = useState<{ minutes: number; token: number } | null>(null);
-  const [menuId, setMenuId] = useState<string | null>(null);
+  const window = useWindowDimensions();
+  // Basılı tutunca açılan çubuk. dragging: parmak hâlâ ekranda, kaydırarak seçiliyor.
+  // top: çubuğun ekrandaki yüksekliği (dokunma olaylarıyla aynı koordinat).
+  const [menu, setMenu] = useState<{ id: string; top: number; dragging: boolean } | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
+  // Çubuğu çizen katmanın ekrandaki üst kenarı; ekran koordinatını katman koordinatına çevirir.
+  const [overlayY, setOverlayY] = useState(0);
+  const menuId = menu?.id ?? null;
+  const overlayRef = useRef<ComponentRef<typeof View>>(null);
   const [undo, setUndo] = useState<{ message: string; run: () => Promise<unknown> } | null>(null);
 
   /** Gün sayfasını verilen saatin satırına kaydırır. */
@@ -113,7 +132,18 @@ export default function DayScreen() {
     const timer = setTimeout(() => focusOn(entryStart), 80);
     return () => clearTimeout(timer);
   }, [keyboardVisible, entryStart, focusOn]);
-  const swipe = useHorizontalSwipe((direction) => setDate((d) => addDays(d, direction)));
+  const swipe = useHorizontalSwipe((direction) => setDate((d) => addDays(d, direction)), menu === null);
+
+  // Android'in geri tuşu çubuğu kapatır.
+  const menuOpen = menu !== null;
+  useEffect(() => {
+    if (!menuOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setMenu(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [menuOpen]);
 
   // Giriş açıkken gün değiştirilirse taslak bakılan güne taşınır.
   const draft = draftState && draftState.date !== date ? { ...draftState, date } : draftState;
@@ -139,16 +169,54 @@ export default function DayScreen() {
 
   const menuAppointment = menuId ? (appointments.find((a) => a.id === menuId) ?? null) : null;
 
+  function openMenu(id: string, pageY: number) {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    setHovered(null);
+    setMenu({ id, top: placeBar(pageY, window.height, insets.top), dragging: true });
+  }
+
+  function closeMenu() {
+    setMenu(null);
+    setHovered(null);
+  }
+
+  function pick(reaction: Reaction) {
+    const a = menuAppointment;
+    closeMenu();
+    if (!a) return;
+    if (reaction === 'delete') void removeFromMenu(a);
+    else void setStatusFromMenu(a, a.status === reaction ? 'planned' : reaction);
+  }
+
+  // Parmak kaldırılmadan kaydırılırken altındaki seçenek izlenir.
+  function trackFinger(pageX: number, pageY: number) {
+    if (!menu?.dragging) return;
+    const index = hoveredIndex(barGeometry(window.width, menu.top), pageX, pageY);
+    if (index === hovered) return;
+    setHovered(index);
+    if (index !== null) void Haptics.selectionAsync().catch(() => {});
+  }
+
+  // Parmak kalkınca: kalktığı yer bir seçeneğin üstündeyse o seçilir; değilse çubuk açık kalır,
+  // dokunarak seçilir. Son hareketle kalkış arasında parmak kaymış olabilir, kalkış noktasına bakılır.
+  function releaseFinger(pageX: number, pageY: number) {
+    if (!menu?.dragging) return;
+    const index = hoveredIndex(barGeometry(window.width, menu.top), pageX, pageY);
+    if (index !== null) pick(REACTIONS[index]);
+    else {
+      setHovered(null);
+      setMenu({ ...menu, dragging: false });
+    }
+  }
+
   /** Menüden durum değiştirir ve birkaç saniyeliğine geri almayı sunar. */
   async function setStatusFromMenu(a: Appointment, status: AppointmentStatus) {
-    setMenuId(null);
     await update(a.id, { status });
     setUndo({ message: UNDO_MESSAGE[status], run: () => update(a.id, { status: a.status }) });
   }
 
   /** Menüden siler; onay sormaz, yerine geri almayı sunar. */
   async function removeFromMenu(a: Appointment) {
-    setMenuId(null);
     await remove(a.id);
     setUndo({ message: tr.undoDeleted, run: () => undoRemove(a.id) });
   }
@@ -188,7 +256,11 @@ export default function DayScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: theme.bg }]} edges={['top', 'left', 'right']}>
+    <SafeAreaView
+      style={[styles.screen, { backgroundColor: theme.bg }]}
+      edges={['top', 'left', 'right']}
+      onTouchMove={(e) => trackFinger(e.nativeEvent.pageX, e.nativeEvent.pageY)}
+      onTouchEnd={(e) => releaseFinger(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
       <KeyboardAvoidingView style={styles.screen} behavior="padding">
         <View style={styles.header}>
           <Pressable
@@ -233,7 +305,8 @@ export default function DayScreen() {
             onAddAt={addAt}
             onOpen={(id) => router.push({ pathname: '/appointment/[id]', params: { id } })}
             onToggleDone={toggleDone}
-            onMenu={setMenuId}
+            onMenu={openMenu}
+            scrollEnabled={menu === null}
             nowMinutes={date === today ? nowMinutes : null}
             focus={focus}
           />
@@ -275,13 +348,22 @@ export default function DayScreen() {
         ) : null}
       </KeyboardAvoidingView>
       {picking ? <DatePick value={date} onPick={setDate} onClose={() => setPicking(false)} /> : null}
-      {menuAppointment ? (
-        <AppointmentMenu
-          appointment={menuAppointment}
-          onStatus={(status) => void setStatusFromMenu(menuAppointment, status)}
-          onDelete={() => void removeFromMenu(menuAppointment)}
-          onClose={() => setMenuId(null)}
-        />
+      {menu && menuAppointment ? (
+        // Modal kullanılmıyor: ayrı bir pencere, basılı tutan parmağın hareketini kesip alırdı.
+        <View
+          ref={overlayRef}
+          style={StyleSheet.absoluteFill}
+          // measure, dokunma olaylarıyla aynı koordinatı (pageY) verir; measureInWindow durum çubuğunu hesaba katmıyor.
+          onLayout={() => overlayRef.current?.measure((_x, _y, _w, _h, _pageX, pageY) => setOverlayY(pageY))}>
+          <ReactionBar
+            appointment={menuAppointment}
+            top={menu.top - overlayY}
+            width={window.width}
+            hovered={hovered}
+            onPick={pick}
+            onClose={closeMenu}
+          />
+        </View>
       ) : null}
     </SafeAreaView>
   );

@@ -1,0 +1,38 @@
+import type { AppointmentStatus } from '@/domain/types';
+
+/** Çubukta soldan sağa. Tamamlandı ortaya yakın, Sil en sağda. */
+export const REACTIONS = ['noShow', 'done', 'cancelled', 'delete'] as const;
+export type Reaction = (typeof REACTIONS)[number];
+export type StatusReaction = Exclude<Reaction, 'delete'> & AppointmentStatus;
+
+export const BAR_HEIGHT = 76;
+const SIDE_MARGIN = 16;
+/** Parmakla çubuk arasındaki boşluk: ilk basılan yer seçim alanının dışında kalsın. */
+const GAP = 48;
+/** Çubuğun altı ve üstünde parmağın hâlâ "çubukta" sayıldığı pay. */
+const TOLERANCE = 32;
+
+export interface BarGeometry {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** Çubuğun üst kenarı: parmağın üstünde; yer yoksa altında. Ekran koordinatlarında. */
+export function placeBar(fingerY: number, screenHeight: number, topInset: number): number {
+  const above = fingerY - GAP - BAR_HEIGHT;
+  if (above >= topInset + 8) return above;
+  return Math.min(fingerY + GAP, screenHeight - BAR_HEIGHT - 8);
+}
+
+export function barGeometry(screenWidth: number, top: number): BarGeometry {
+  return { left: SIDE_MARGIN, top, width: screenWidth - SIDE_MARGIN * 2, height: BAR_HEIGHT };
+}
+
+/** Parmağın altındaki seçeneğin sırası; çubuğun dışındaysa null. */
+export function hoveredIndex(g: BarGeometry, x: number, y: number): number | null {
+  if (y < g.top - TOLERANCE || y > g.top + g.height + TOLERANCE) return null;
+  if (x < g.left || x >= g.left + g.width) return null;
+  return Math.floor(((x - g.left) / g.width) * REACTIONS.length);
+}
