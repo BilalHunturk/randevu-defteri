@@ -84,8 +84,10 @@ export const tr = {
     'Randevular yalnızca bu telefonda durur. Telefon kaybolur ya da bozulursa geri getirmenin tek yolu yedektir. Ara sıra yedek alıp kendinize gönderin.',
   backupExport: 'Yedek al',
   backupImport: 'Yedekten yükle',
-  backupConfirm: (added: number, updated: number) =>
-    `${added} randevu eklenecek, ${updated} randevu güncellenecek. Ayarlar yedekteki gibi olacak.`,
+  backupConfirm: (added: number, updated: number, firms: number) =>
+    `${added} randevu eklenecek, ${updated} randevu güncellenecek.` +
+    (firms > 0 ? ` ${firms} firma eklenecek ya da güncellenecek.` : '') +
+    ' Ayarlar yedekteki gibi olacak.',
   backupDone: 'Yedek yüklendi',
   backupNothing: 'Yedekteki her şey zaten telefonda',
   backupInvalid: 'Bu dosya bir Randevu Defteri yedeği değil ya da bozuk',

@@ -76,7 +76,7 @@ test('yedekten yükle: onayda sayılar görünür, randevular ve ayarlar gelir',
   });
   const incoming = [ap({ id: 'yedek-1', text: 'Çınar Apt. ilaçlama' }), ap({ id: 'yedek-2', text: 'Niyazi kesim' })];
   const settings = { workStartMinutes: 480, workEndMinutes: 1260, slotMinutes: 15 as const };
-  picked.mockResolvedValue(serializeBackup(incoming, settings, new Date('2026-11-10T10:00:00.000Z')));
+  picked.mockResolvedValue(serializeBackup(incoming, [], settings, new Date('2026-11-10T10:00:00.000Z')));
 
   await fireEvent.press(screen.getByTestId('backup-import'));
 
@@ -111,7 +111,7 @@ test('yedekteki her şey zaten telefondaysa hiçbir şey yazılmaz', async () =>
   });
   const same = await repos.appointments.exportAll();
   picked.mockResolvedValue(
-    serializeBackup(same, { workStartMinutes: 480, workEndMinutes: 1260, slotMinutes: 15, offDays: [6] }, new Date()),
+    serializeBackup(same, [], { workStartMinutes: 480, workEndMinutes: 1260, slotMinutes: 15, offDays: [6] }, new Date()),
   );
   await fireEvent.press(screen.getByTestId('backup-import'));
   await waitFor(() => expect(notify).toHaveBeenCalledWith('Yedekteki her şey zaten telefonda'));
