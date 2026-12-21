@@ -9,6 +9,12 @@ export function formatDayTitle(dateKey: string, withYear = false): string {
   return `${day.getDate()} ${tr.months[day.getMonth()]}${year} ${tr.weekdaysLong[(day.getDay() + 6) % 7]}`;
 }
 
+/** '2026-11-12' -> '12 Kas' */
+export function formatShortDate(dateKey: string): string {
+  const day = fromDateKey(dateKey);
+  return `${day.getDate()} ${tr.monthsShort[day.getMonth()]}`;
+}
+
 /** 15 -> '15 dk', 60 -> '1 sa', 90 -> '1,5 sa', 75 -> '1 sa 15 dk' */
 export function formatDuration(minutes: number): string {
   const hours = Math.floor(minutes / 60);

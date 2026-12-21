@@ -2,6 +2,20 @@ import type { Appointment, Settings } from './types';
 
 const DAY_MINUTES = 1440;
 
+/** Saati olan kayıt: başlangıç ve süre dolu. */
+type Timed = Appointment & { startMinutes: number; durationMinutes: number };
+
+function isTimed(a: Appointment): a is Timed {
+  return a.startMinutes !== null && a.durationMinutes !== null;
+}
+
+/** O günün silinmemiş saatsiz kayıtları, oluşturulma sırasıyla. */
+export function untimedOf(appointments: Appointment[]): Appointment[] {
+  return appointments
+    .filter((a) => a.deletedAt === null && !isTimed(a))
+    .sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+}
+
 export interface DayRow {
   startMinutes: number;
   /** Bu dilimde başlayanlar (iptaller dahil). */
@@ -26,7 +40,8 @@ export function rowStartFor(rows: DayRow[], minutes: number): number | null {
  */
 export function buildDayRows(settings: Settings, appointments: Appointment[]): DayRow[] {
   const slot = settings.slotMinutes;
-  const visible = appointments.filter((a) => a.deletedAt === null);
+  // Saatsiz kayıtlar satırlara girmez; sayfanın üstündeki Saatsiz satırında çizilir.
+  const visible = appointments.filter((a): a is Timed => a.deletedAt === null && isTimed(a));
 
   let earliest = settings.workStartMinutes;
   let latest = settings.workEndMinutes;

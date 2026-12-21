@@ -4,16 +4,18 @@ import { tr } from '@/strings/tr';
 
 import { sizes } from './theme';
 
-/** Az önceki işlemi birkaç saniyeliğine geri almayı sunan çubuk. */
-export function UndoBar({ message, onUndo }: { message: string; onUndo(): void }) {
+/** Az önceki işlemi birkaç saniyeliğine geri almayı sunan çubuk; geri alma yoksa yalnızca bilgi verir. */
+export function UndoBar({ message, onUndo }: { message: string; onUndo?(): void }) {
   return (
     <View style={styles.bar}>
       <Text numberOfLines={1} style={styles.message}>
         {message}
       </Text>
-      <Pressable testID="undo-button" accessibilityRole="button" style={styles.button} onPress={onUndo}>
-        <Text style={styles.buttonText}>{tr.undo}</Text>
-      </Pressable>
+      {onUndo ? (
+        <Pressable testID="undo-button" accessibilityRole="button" style={styles.button} onPress={onUndo}>
+          <Text style={styles.buttonText}>{tr.undo}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

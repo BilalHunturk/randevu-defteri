@@ -1,5 +1,5 @@
 import { ap } from '../../test/factories';
-import { buildDayRows, rowStartFor } from './dayRows';
+import { buildDayRows, rowStartFor, untimedOf } from './dayRows';
 import { DEFAULT_SETTINGS } from './types';
 
 test('rowStartFor saatin düştüğü satırı bulur; sayfanın dışındaysa en yakın ucu verir', () => {
@@ -50,4 +50,15 @@ test('aynı dilimde başlayanlar saate, sonra oluşturulma sırasına göre dizi
   const first = ap({ id: 'first', startMinutes: 990, createdAt: '2026-11-01T09:00:00.000Z' });
   const rows = buildDayRows(DEFAULT_SETTINGS, [late, second, first]);
   expect(rows.find((r) => r.startMinutes === 990)!.starting.map((x) => x.id)).toEqual(['first', 'second', 'late']);
+});
+
+test('saatsiz kayıt satırlara girmez, sayfayı uzatmaz; untimedOf sırayla verir', () => {
+  const u1 = ap({ id: 'u1', startMinutes: null, durationMinutes: null, createdAt: '2026-11-01T10:00:00.000Z' });
+  const u2 = ap({ id: 'u2', startMinutes: null, durationMinutes: null, createdAt: '2026-11-01T09:00:00.000Z' });
+  const gone = ap({ id: 'u3', startMinutes: null, durationMinutes: null, deletedAt: '2026-11-02T09:00:00.000Z' });
+  const timed = ap({ id: 't' });
+  const rows = buildDayRows(DEFAULT_SETTINGS, [u1, u2, gone, timed]);
+  expect(rows).toHaveLength(20);
+  expect(rows.flatMap((r) => [...r.starting, ...r.continuing]).map((a) => a.id)).toEqual(['t']);
+  expect(untimedOf([u1, u2, gone, timed]).map((a) => a.id)).toEqual(['u2', 'u1']);
 });

@@ -29,6 +29,10 @@ interface Props {
   onClose(): void;
   onPickDate(): void;
   onOpenUrl(url: string): void;
+  /** Saatsiz ile saatli arasında geçiş. */
+  onToggleUntimed?(): void;
+  /** Verilirse "Firmalara ekle" satırı görünür. */
+  addAsFirm?: { selected: boolean; onToggle(): void };
 }
 
 const STATUS_BUTTONS: { status: AppointmentStatus; label: string }[] = [
@@ -115,6 +119,7 @@ export function AppointmentForm(props: Props) {
   const call = value.phone ? telUrl(value.phone) : null;
   const whatsapp = value.phone ? whatsappUrl(value.phone) : null;
   const firstConflict = props.conflicts[0];
+  const untimed = value.startMinutes === null || value.durationMinutes === null;
   const canSaveNew = value.text.trim() !== '';
 
   const status = theme.status;
@@ -167,9 +172,24 @@ export function AppointmentForm(props: Props) {
             <View style={[styles.warning, { backgroundColor: theme.warningBg }]}>
               <Ionicons name="warning-outline" size={16} color={theme.warningText} />
               <Text style={[styles.warningText, { color: theme.warningText }]}>
-                {`${tr.conflictWarning}: ${formatMinutes(firstConflict.startMinutes)} ${firstConflict.text}`}
+                {`${tr.conflictWarning}: ${formatMinutes(firstConflict.startMinutes ?? 0)} ${firstConflict.text}`}
               </Text>
             </View>
+          ) : null}
+          {props.addAsFirm ? (
+            <Pressable
+              testID="add-as-firm"
+              accessibilityRole="button"
+              accessibilityState={{ selected: props.addAsFirm.selected }}
+              style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.surface }]}
+              onPress={props.addAsFirm.onToggle}>
+              <Ionicons
+                name={props.addAsFirm.selected ? 'checkbox' : 'square-outline'}
+                size={22}
+                color={props.addAsFirm.selected ? theme.accent : theme.textMuted}
+              />
+              <Text style={[styles.rowText, { color: theme.text }]}>{tr.addAsFirm}</Text>
+            </Pressable>
           ) : null}
         </View>
 
@@ -185,61 +205,76 @@ export function AppointmentForm(props: Props) {
             <Ionicons name="chevron-forward" size={18} color={theme.textFaint} />
           </Pressable>
           <Divider theme={theme} />
-          <View style={styles.row}>
-            <Ionicons name="time-outline" size={22} color={theme.textMuted} />
-            <View style={styles.valueBlock}>
-              <Text style={[styles.valueLabel, { color: theme.textMuted }]}>{tr.startTime}</Text>
-              <Text style={[styles.value, { color: theme.text }]}>{formatMinutes(value.startMinutes)}</Text>
+          <Pressable
+            testID="untimed-toggle"
+            accessibilityRole="button"
+            accessibilityState={{ selected: untimed }}
+            disabled={!props.onToggleUntimed}
+            style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.surface }]}
+            onPress={() => props.onToggleUntimed?.()}>
+            <Ionicons name={untimed ? 'checkbox' : 'square-outline'} size={22} color={untimed ? theme.accent : theme.textMuted} />
+            <Text style={[styles.rowText, { color: theme.text }]}>{tr.untimed}</Text>
+          </Pressable>
+          {value.startMinutes === null || value.durationMinutes === null ? null : (
+            <>
+            <Divider theme={theme} />
+            <View style={styles.row}>
+              <Ionicons name="time-outline" size={22} color={theme.textMuted} />
+              <View style={styles.valueBlock}>
+                <Text style={[styles.valueLabel, { color: theme.textMuted }]}>{tr.startTime}</Text>
+                <Text style={[styles.value, { color: theme.text }]}>{formatMinutes(value.startMinutes)}</Text>
+              </View>
+              <Stepper
+                compact
+                idPrefix="time-step"
+                onStep={(delta) => {
+                  const next = stepStart(value, delta);
+                  onPatch({ startMinutes: next.startMinutes, durationMinutes: next.durationMinutes });
+                }}
+              />
             </View>
-            <Stepper
-              compact
-              idPrefix="time-step"
-              onStep={(delta) => {
-                const next = stepStart(value, delta);
-                onPatch({ startMinutes: next.startMinutes, durationMinutes: next.durationMinutes });
-              }}
-            />
-          </View>
-          <Divider theme={theme} />
-          <View style={styles.row}>
-            <Ionicons name="hourglass-outline" size={22} color={theme.textMuted} />
-            <View style={styles.valueBlock}>
-              <Text style={[styles.valueLabel, { color: theme.textMuted }]}>{tr.duration}</Text>
-              <Text style={[styles.value, { color: theme.text }]}>{formatDuration(value.durationMinutes)}</Text>
+            <Divider theme={theme} />
+            <View style={styles.row}>
+              <Ionicons name="hourglass-outline" size={22} color={theme.textMuted} />
+              <View style={styles.valueBlock}>
+                <Text style={[styles.valueLabel, { color: theme.textMuted }]}>{tr.duration}</Text>
+                <Text style={[styles.value, { color: theme.text }]}>{formatDuration(value.durationMinutes)}</Text>
+              </View>
+              <Stepper
+                compact
+                idPrefix="duration-step"
+                onStep={(delta) => onPatch({ durationMinutes: stepDuration(value, delta).durationMinutes })}
+              />
             </View>
-            <Stepper
-              compact
-              idPrefix="duration-step"
-              onStep={(delta) => onPatch({ durationMinutes: stepDuration(value, delta).durationMinutes })}
-            />
-          </View>
-          <ScrollView
-            horizontal
-            keyboardShouldPersistTaps="handled"
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chips}>
-            {DURATION_PRESETS.map((minutes) => {
-              const selected = value.durationMinutes === minutes;
-              return (
-                <Pressable
-                  key={minutes}
-                  testID={`form-duration-${minutes}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  style={[
-                    styles.chip,
-                    { backgroundColor: selected ? theme.accent : theme.surface },
-                  ]}
-                  onPress={() =>
-                    onPatch({ durationMinutes: stepDuration(value, minutes - value.durationMinutes).durationMinutes })
-                  }>
-                  <Text style={[styles.chipText, { color: selected ? theme.accentText : theme.text }]}>
-                    {formatDuration(minutes)}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+            <ScrollView
+              horizontal
+              keyboardShouldPersistTaps="handled"
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chips}>
+              {DURATION_PRESETS.map((minutes) => {
+                const selected = value.durationMinutes === minutes;
+                return (
+                  <Pressable
+                    key={minutes}
+                    testID={`form-duration-${minutes}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    style={[
+                      styles.chip,
+                      { backgroundColor: selected ? theme.accent : theme.surface },
+                    ]}
+                    onPress={() =>
+                      onPatch({ durationMinutes: stepDuration(value, minutes - (value.durationMinutes ?? 0)).durationMinutes })
+                    }>
+                    <Text style={[styles.chipText, { color: selected ? theme.accentText : theme.text }]}>
+                      {formatDuration(minutes)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            </>
+          )}
         </View>
 
         <SectionTitle theme={theme} label={tr.details} />

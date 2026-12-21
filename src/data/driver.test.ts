@@ -14,12 +14,12 @@ test('aynı anda başlatılan iki kayıt işlemi çakışmaz, ikisi de yazılır
 
   // Ayarlar düğmesine hızlı basış ve yedek yükleme aynı ana denk gelirse:
   await Promise.all([
-    settings.save({ workStartMinutes: 480, workEndMinutes: 1140, slotMinutes: 30 }),
+    settings.save({ workStartMinutes: 480, workEndMinutes: 1140, slotMinutes: 30, offDays: [6] }),
     repo.upsertMany([{ ...a, text: 'İlhan abi sakal' }]),
-    settings.save({ workStartMinutes: 480, workEndMinutes: 1200, slotMinutes: 15 }),
+    settings.save({ workStartMinutes: 480, workEndMinutes: 1200, slotMinutes: 15, offDays: [6] }),
   ]);
 
-  expect(await settings.get()).toEqual({ workStartMinutes: 480, workEndMinutes: 1200, slotMinutes: 15 });
+  expect(await settings.get()).toEqual({ workStartMinutes: 480, workEndMinutes: 1200, slotMinutes: 15, offDays: [6] });
   expect((await repo.get(a.id))!.text).toBe('İlhan abi sakal');
 });
 
@@ -30,7 +30,7 @@ test('başarısız bir işlem sıradakini engellemez', async () => {
   const failing = db.transaction(async () => {
     throw new Error('yarıda kaldı');
   });
-  const next = settings.save({ workStartMinutes: 600, workEndMinutes: 1140, slotMinutes: 60 });
+  const next = settings.save({ workStartMinutes: 600, workEndMinutes: 1140, slotMinutes: 60, offDays: [6] });
   await expect(failing).rejects.toThrow('yarıda kaldı');
   await next;
   expect((await settings.get()).workStartMinutes).toBe(600);

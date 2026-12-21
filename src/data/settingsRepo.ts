@@ -10,16 +10,26 @@ export interface SettingsRepo {
 
 const KEYS = ['workStartMinutes', 'workEndMinutes', 'slotMinutes'] as const;
 
+/** '5,6' → [5, 6]; '' → []. */
+function parseDays(value: string): number[] {
+  return value === '' ? [] : value.split(',').map(Number);
+}
+
 export function createSettingsRepo(db: SqlDriver): SettingsRepo {
   return {
     async get() {
       const rows = await db.all<{ key: string; value: string }>('SELECT key, value FROM settings');
       const stored: Record<string, number> = {};
-      for (const r of rows) stored[r.key] = Number(r.value);
+      let offDays = DEFAULT_SETTINGS.offDays;
+      for (const r of rows) {
+        if (r.key === 'offDays') offDays = parseDays(r.value);
+        else stored[r.key] = Number(r.value);
+      }
       return {
         workStartMinutes: stored.workStartMinutes ?? DEFAULT_SETTINGS.workStartMinutes,
         workEndMinutes: stored.workEndMinutes ?? DEFAULT_SETTINGS.workEndMinutes,
         slotMinutes: (stored.slotMinutes ?? DEFAULT_SETTINGS.slotMinutes) as Settings['slotMinutes'],
+        offDays: [...offDays],
       };
     },
 
@@ -29,6 +39,7 @@ export function createSettingsRepo(db: SqlDriver): SettingsRepo {
         for (const key of KEYS) {
           await db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [key, String(s[key])]);
         }
+        await db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['offDays', s.offDays.join(',')]);
       });
     },
   };

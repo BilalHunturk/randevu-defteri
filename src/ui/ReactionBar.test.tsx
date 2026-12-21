@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { ap } from '../../test/factories';
 import { ReactionBar } from './ReactionBar';
+import { reactionsFor } from './reactionGeometry';
 
 function setup(over: { status?: 'planned' | 'done' | 'noShow' | 'cancelled'; hovered?: number | null } = {}) {
   const h = { onPick: jest.fn(), onClose: jest.fn() };
@@ -52,4 +53,25 @@ test('boşluğa dokunmak çubuğu kapatır', async () => {
   await fireEvent.press(screen.getByTestId('menu-backdrop'));
   expect(h.onClose).toHaveBeenCalledTimes(1);
   expect(h.onPick).not.toHaveBeenCalled();
+});
+
+test('firma kartında Gelmedi ve İptal yok, Yarına, Bekleyene ve Gün seç var', async () => {
+  const onPick = jest.fn();
+  await render(
+    <ReactionBar
+      appointment={ap({ firmId: 'f1' })}
+      reactions={reactionsFor(true)}
+      top={300}
+      width={400}
+      hovered={2}
+      onPick={onPick}
+      onClose={jest.fn()}
+    />,
+  );
+  expect(screen.queryByText('Gelmedi')).toBeNull();
+  expect(screen.queryByText('İptal')).toBeNull();
+  for (const label of ['Tamamlandı', 'Yarına', 'Bekleyene', 'Gün seç', 'Sil']) expect(screen.getByText(label)).toBeTruthy();
+  expect(screen.getByTestId('menu-waiting')).toBeSelected();
+  await fireEvent.press(screen.getByTestId('menu-tomorrow'));
+  expect(onPick).toHaveBeenCalledWith('tomorrow');
 });

@@ -9,3 +9,9 @@ test('mesajı gösterir ve Geri al bildirir', async () => {
   await fireEvent.press(screen.getByTestId('undo-button'));
   expect(onUndo).toHaveBeenCalledTimes(1);
 });
+
+test('geri alma yoksa yalnızca mesaj görünür', async () => {
+  await render(<UndoBar message="Hazırlanacak firma yok" />);
+  expect(screen.getByText('Hazırlanacak firma yok')).toBeTruthy();
+  expect(screen.queryByTestId('undo-button')).toBeNull();
+});

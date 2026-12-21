@@ -26,6 +26,10 @@ interface Props {
   onSave(): void;
   onMore(): void;
   onCancel(): void;
+  /** Saatsiz ile saatli arasında geçiş; verilmezse "Saatsiz" düğmesi görünmez. */
+  onToggleUntimed?(): void;
+  /** Verilirse "Firmalara ekle" seçeneği görünür. */
+  addAsFirm?: { selected: boolean; onToggle(): void };
 }
 
 /** İkinci satırda ne ayarlanıyor: hazır süreler, başlangıç saati ya da elle süre. */
@@ -35,12 +39,26 @@ type Mode = 'presets' | 'time' | 'duration';
  * Klavyenin üstünde duran hızlı giriş: saat, tek satır yazı, kaydet.
  * Hiçbir etkileşim klavyeyi kapatmaz ve başka ekrana geçirmez.
  */
-export function EntryBar({ draft, suggestions, conflicts, onChange, onSave, onMore, onCancel }: Props) {
+export function EntryBar({
+  draft,
+  suggestions,
+  conflicts,
+  onChange,
+  onSave,
+  onMore,
+  onCancel,
+  onToggleUntimed,
+  addAsFirm,
+}: Props) {
   const theme = useTheme();
   const [mode, setMode] = useState<Mode>('presets');
   const ready = canSave(draft);
-  const isPreset = (DURATION_PRESETS as readonly number[]).includes(draft.durationMinutes);
+  const untimed = draft.startMinutes === null || draft.durationMinutes === null;
+  const isPreset = (DURATION_PRESETS as readonly number[]).includes(draft.durationMinutes ?? 0);
   const firstConflict = conflicts[0];
+  // Saatsiz taslakta saat ve süre ayarı yoktur.
+  const shownMode: Mode = untimed ? 'presets' : mode;
+  const timeLabel = untimed ? tr.untimed : formatMinutes(draft.startMinutes ?? 0);
 
   return (
     <View style={[styles.bar, { backgroundColor: theme.bg, borderColor: theme.border }]}>
@@ -74,7 +92,7 @@ export function EntryBar({ draft, suggestions, conflicts, onChange, onSave, onMo
 
       {firstConflict ? (
         <Text style={[styles.warning, { backgroundColor: theme.warningBg, color: theme.warningText }]}>
-          {`${tr.conflictWarning}: ${formatMinutes(firstConflict.startMinutes)} ${firstConflict.text}`}
+          {`${tr.conflictWarning}: ${formatMinutes(firstConflict.startMinutes ?? 0)} ${firstConflict.text}`}
         </Text>
       ) : null}
 
@@ -82,14 +100,19 @@ export function EntryBar({ draft, suggestions, conflicts, onChange, onSave, onMo
         <Pressable
           testID="entry-time"
           accessibilityRole="button"
-          accessibilityLabel={`${tr.startTime} ${formatMinutes(draft.startMinutes)}`}
-          accessibilityState={{ selected: mode === 'time' }}
+          accessibilityLabel={untimed ? tr.untimed : `${tr.startTime} ${timeLabel}`}
+          accessibilityState={{ selected: shownMode === 'time' }}
           style={[
             styles.time,
-            { borderColor: mode === 'time' ? theme.accent : theme.border, backgroundColor: theme.surface },
+            { borderColor: shownMode === 'time' ? theme.accent : theme.border, backgroundColor: theme.surface },
           ]}
-          onPress={() => setMode(mode === 'time' ? 'presets' : 'time')}>
-          <Text style={[styles.timeText, { color: theme.text }]}>{formatMinutes(draft.startMinutes)}</Text>
+          onPress={() => {
+            if (untimed) {
+              onToggleUntimed?.();
+              setMode('time');
+            } else setMode(mode === 'time' ? 'presets' : 'time');
+          }}>
+          <Text style={[styles.timeText, { color: theme.text }]}>{timeLabel}</Text>
         </Pressable>
         <TextInput
           testID="entry-text"
@@ -115,10 +138,21 @@ export function EntryBar({ draft, suggestions, conflicts, onChange, onSave, onMo
         </Pressable>
       </View>
 
-      {mode === 'presets' ? (
+      {shownMode === 'presets' ? (
         <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
           <View style={styles.chips}>
-            {DURATION_PRESETS.map((minutes) => (
+            {addAsFirm ? (
+              <Choice
+                testID="add-as-firm"
+                label={tr.addAsFirm}
+                selected={addAsFirm.selected}
+                onPress={addAsFirm.onToggle}
+              />
+            ) : null}
+            {onToggleUntimed ? (
+              <Choice testID="untimed-toggle" label={tr.untimed} selected={untimed} onPress={onToggleUntimed} />
+            ) : null}
+            {untimed ? null : DURATION_PRESETS.map((minutes) => (
               <Choice
                 key={minutes}
                 testID={`duration-${minutes}`}
@@ -127,12 +161,14 @@ export function EntryBar({ draft, suggestions, conflicts, onChange, onSave, onMo
                 onPress={() => onChange(setDuration(draft, minutes))}
               />
             ))}
-            <Choice
-              testID="duration-other"
-              label={isPreset ? tr.other : formatDuration(draft.durationMinutes)}
-              selected={!isPreset}
-              onPress={() => setMode('duration')}
-            />
+            {untimed ? null : (
+              <Choice
+                testID="duration-other"
+                label={isPreset ? tr.other : formatDuration(draft.durationMinutes ?? 0)}
+                selected={!isPreset}
+                onPress={() => setMode('duration')}
+              />
+            )}
           </View>
         </ScrollView>
       ) : (
@@ -142,7 +178,7 @@ export function EntryBar({ draft, suggestions, conflicts, onChange, onSave, onMo
           />
           <Pressable accessibilityRole="button" style={styles.done} onPress={() => setMode('presets')}>
             <Text style={[styles.linkText, { color: theme.accent }]}>
-              {mode === 'time' ? tr.ok : `${formatDuration(draft.durationMinutes)} · ${tr.ok}`}
+              {mode === 'time' ? tr.ok : `${formatDuration(draft.durationMinutes ?? 0)} · ${tr.ok}`}
             </Text>
           </Pressable>
         </View>

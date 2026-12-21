@@ -73,3 +73,31 @@ test('tamamlanan randevunun tiki işaretli görünür', async () => {
   await render(<DayPage rows={buildDayRows(DEFAULT_SETTINGS, [ap({ id: 'a', status: 'done' })])} {...noop} />);
   expect(screen.getByTestId('tick-a')).toBeChecked();
 });
+
+test('showUntimed doğruyken Saatsiz satırı kartlarla görünür; yanlışken hiç yoktur', async () => {
+  const u = ap({ id: 'u', text: 'Firma A', startMinutes: null, durationMinutes: null });
+  const onAddUntimed = jest.fn();
+  const onOpen = jest.fn();
+  const rows = buildDayRows(DEFAULT_SETTINGS, [u]);
+  const view = await render(
+    <DayPage rows={rows} untimed={[u]} showUntimed onAddUntimed={onAddUntimed} {...noop} onOpen={onOpen} />,
+  );
+  expect(screen.getByTestId('untimed-row')).toBeTruthy();
+  expect(screen.getByText('Saatsiz')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('appt-u'));
+  expect(onOpen).toHaveBeenCalledWith('u');
+  await fireEvent.press(screen.getByTestId('untimed-add'));
+  expect(onAddUntimed).toHaveBeenCalledTimes(1);
+  await view.rerender(<DayPage rows={rows} untimed={[]} showUntimed={false} {...noop} />);
+  expect(screen.queryByTestId('untimed-row')).toBeNull();
+});
+
+test('taslak kart draft- testID’si ve soluk görünümle çizilir', async () => {
+  const d = ap({ id: 'd', text: 'Firma A', isDraft: true });
+  const plain = ap({ id: 'p', text: 'İlhan abi', startMinutes: 600 });
+  const rows = buildDayRows(DEFAULT_SETTINGS, [d, plain]);
+  await render(<DayPage rows={rows} {...noop} />);
+  expect(screen.getByTestId('draft-d')).toBeTruthy();
+  expect(screen.queryByTestId('draft-p')).toBeNull();
+  expect(screen.getByTestId('appt-d')).toBeTruthy();
+});

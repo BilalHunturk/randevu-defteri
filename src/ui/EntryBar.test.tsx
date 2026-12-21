@@ -57,7 +57,7 @@ test('"diğer" süreyi adım adım ayarlatır ve seçili süreyi yazıyla göste
 
 test('öneri seçilince yazı ve süre birlikte gelir', async () => {
   const h = handlers();
-  const s = { text: 'Selin Hanım boya', phone: null, address: null, durationMinutes: 120 };
+  const s = { text: 'Selin Hanım boya', phone: null, address: null, durationMinutes: 120, firmId: null };
   await render(<EntryBar draft={base} suggestions={[s]} conflicts={[]} {...h} />);
   await fireEvent.press(screen.getByTestId('suggestion-0'));
   expect(h.onChange).toHaveBeenCalledWith(applySuggestion(base, s));
@@ -91,4 +91,44 @@ test('vazgeç ve ayrıntı düğmeleri bildirir', async () => {
   await fireEvent.press(screen.getByTestId('entry-more'));
   expect(h.onCancel).toHaveBeenCalledTimes(1);
   expect(h.onMore).toHaveBeenCalledTimes(1);
+});
+
+test('Saatsiz düğmesi saatsize geçirir; saatsiz taslakta saat ve süre seçimi gizlenir', async () => {
+  const h = handlers();
+  const onToggleUntimed = jest.fn();
+  const view = await render(
+    <EntryBar draft={base} suggestions={[]} conflicts={[]} {...h} onToggleUntimed={onToggleUntimed} />,
+  );
+  expect(screen.getByTestId('untimed-toggle')).not.toBeSelected();
+  await fireEvent.press(screen.getByTestId('untimed-toggle'));
+  expect(onToggleUntimed).toHaveBeenCalledTimes(1);
+
+  const untimed = { ...base, startMinutes: null, durationMinutes: null };
+  await view.rerender(
+    <EntryBar draft={untimed} suggestions={[]} conflicts={[]} {...h} onToggleUntimed={onToggleUntimed} />,
+  );
+  expect(screen.getByTestId('untimed-toggle')).toBeSelected();
+  expect(screen.queryByTestId('duration-30')).toBeNull();
+  expect(screen.getByTestId('entry-time')).toHaveTextContent('Saatsiz');
+  await fireEvent.press(screen.getByTestId('entry-time'));
+  expect(onToggleUntimed).toHaveBeenCalledTimes(2);
+});
+
+test('Firmalara ekle yalnızca istenince görünür; dokununca seçilir', async () => {
+  const h = handlers();
+  const onToggle = jest.fn();
+  const draft = { ...base, text: 'Yeni Firma' };
+  const view = await render(<EntryBar draft={draft} suggestions={[]} conflicts={[]} {...h} />);
+  expect(screen.queryByTestId('add-as-firm')).toBeNull();
+  await view.rerender(
+    <EntryBar draft={draft} suggestions={[]} conflicts={[]} {...h} addAsFirm={{ selected: false, onToggle }} />,
+  );
+  expect(screen.getByTestId('add-as-firm')).not.toBeSelected();
+  expect(screen.getByText('Firmalara ekle')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('add-as-firm'));
+  expect(onToggle).toHaveBeenCalledTimes(1);
+  await view.rerender(
+    <EntryBar draft={draft} suggestions={[]} conflicts={[]} {...h} addAsFirm={{ selected: true, onToggle }} />,
+  );
+  expect(screen.getByTestId('add-as-firm')).toBeSelected();
 });

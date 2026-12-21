@@ -7,4 +7,13 @@ export function validateSettings(s: Settings): void {
     throw new ValidationError('workHours');
   }
   if (![15, 30, 60].includes(s.slotMinutes)) throw new ValidationError('slotMinutes');
+  const days = s.offDays;
+  if (
+    !Array.isArray(days) ||
+    days.length > 6 ||
+    new Set(days).size !== days.length ||
+    !days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+  ) {
+    throw new ValidationError('offDays');
+  }
 }

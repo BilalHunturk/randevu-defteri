@@ -15,6 +15,8 @@ interface Props {
   width: number;
   /** Parmağın üstünde durduğu seçenek (sürükleme sırasında). */
   hovered: number | null;
+  /** Soldan sağa seçenekler; verilmezse düz randevununkiler. */
+  reactions?: readonly Reaction[];
   onPick(reaction: Reaction): void;
   onClose(): void;
 }
@@ -24,13 +26,16 @@ const ITEMS: Record<Reaction, { icon: ComponentProps<typeof Ionicons>['name']; l
   done: { icon: 'checkmark', label: tr.statusDone },
   cancelled: { icon: 'ban-outline', label: tr.statusCancelled },
   delete: { icon: 'trash-outline', label: tr.delete },
+  tomorrow: { icon: 'arrow-forward', label: tr.tomorrow },
+  waiting: { icon: 'hourglass-outline', label: tr.toWaiting },
+  pickDay: { icon: 'calendar-outline', label: tr.pickDay },
 };
 
 /**
  * Randevuya basılı tutunca kartın üstünde açılan çubuk (WhatsApp'taki tepki çubuğu gibi).
  * Parmak kaldırılmadan kaydırılıp bırakılarak ya da dokunarak seçilir.
  */
-export function ReactionBar({ appointment, top, width, hovered, onPick, onClose }: Props) {
+export function ReactionBar({ appointment, top, width, hovered, reactions = REACTIONS, onPick, onClose }: Props) {
   const theme = useTheme();
   const g = barGeometry(width, top);
 
@@ -42,13 +47,14 @@ export function ReactionBar({ appointment, top, width, hovered, onPick, onClose 
           styles.bar,
           { left: g.left, top: g.top, width: g.width, height: g.height, backgroundColor: theme.card, borderColor: theme.border },
         ]}>
-        {REACTIONS.map((reaction, i) => {
+        {reactions.map((reaction, i) => {
           const item = ITEMS[reaction];
           const isHovered = hovered === i;
-          const isCurrent = reaction !== 'delete' && appointment.status === reaction;
+          const isStatus = reaction === 'noShow' || reaction === 'done' || reaction === 'cancelled';
+          const isCurrent = isStatus && appointment.status === reaction;
           const danger = reaction === 'delete';
-          // Her seçenek kendi durum rengindedir; mevcut durum o renkle dolu görünür.
-          const color = reaction === 'delete' ? theme.danger : theme.status[reaction].strong;
+          // Her durum seçeneği kendi rengindedir; mevcut durum o renkle dolu görünür. Erteleme seçenekleri vurgu rengindedir.
+          const color = danger ? theme.danger : isStatus ? theme.status[reaction].strong : theme.accent;
           const ink = isCurrent ? '#FFFFFF' : color;
           return (
             <Pressable

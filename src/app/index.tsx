@@ -14,26 +14,54 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { buildDayRows } from '@/domain/dayRows';
-import { canSave, defaultStartForAdd, newDraft, stepStart, type EntryDraft } from '@/domain/entryDraft';
+import { buildDayRows, untimedOf } from '@/domain/dayRows';
+import { canSave, defaultStartForAdd, newDraft, setUntimed, stepStart, type EntryDraft } from '@/domain/entryDraft';
 import { findOverlaps } from '@/domain/overlap';
-import { foldText } from '@/domain/textFold';
 import { addDays, fromDateKey, toDateKey, weekOf } from '@/domain/time';
 import type { Appointment, AppointmentStatus, Suggestion } from '@/domain/types';
-import { useDayAppointments, useMutations, useRepos, useSettings, useWeekCounts } from '@/state/AppData';
+import {
+  useDayAppointments,
+  useDraftCount,
+  useFirms,
+  useMutations,
+  useRepos,
+  useSettings,
+  useWeekCounts,
+  useWaiting,
+  useWeekDraftCounts,
+} from '@/state/AppData';
 import { tr } from '@/strings/tr';
 import { DatePick } from '@/ui/DatePick';
-import { DayPage } from '@/ui/DayPage';
+import { DayPage, type DayPageHandle } from '@/ui/DayPage';
+import { autoScrollDelta, dropTargetAt, type Rect } from '@/ui/dropTarget';
 import { ReactionBar } from '@/ui/ReactionBar';
-import { barGeometry, hoveredIndex, placeBar, REACTIONS, type Reaction } from '@/ui/reactionGeometry';
+import {
+  barGeometry,
+  hoveredIndex,
+  leavesBarTowardStrip,
+  placeBar,
+  placeFirmBar,
+  reactionsFor,
+  type Reaction,
+} from '@/ui/reactionGeometry';
 import { EntryBar } from '@/ui/EntryBar';
 import { sizes, useTheme } from '@/ui/theme';
+import { monthOf, nextWorkDay, weekdayIndex } from '@/visits/calendar';
+import { canAddAsFirm, mergeSuggestions } from '@/visits/firmMatch';
+import { monthAction } from '@/visits/monthAction';
+import type { Firm } from '@/visits/types';
 import { UndoBar } from '@/ui/UndoBar';
 import { useHorizontalSwipe } from '@/ui/useHorizontalSwipe';
 import { useKeyboardVisible } from '@/ui/useKeyboardVisible';
-import { WeekStrip } from '@/ui/WeekStrip';
+import { WaitingPanel } from '@/ui/WaitingPanel';
+import { WeekStrip, type WeekStripHandle } from '@/ui/WeekStrip';
 
 const UNDO_MS = 5000;
+
+/** "2026-09" → 8 (Eylül). */
+function monthIndex(month: string): number {
+  return Number(month.slice(5, 7)) - 1;
+}
 
 const UNDO_MESSAGE: Record<AppointmentStatus, string> = {
   done: tr.undoDone,
@@ -55,8 +83,11 @@ export default function DayScreen() {
   const [today, setToday] = useState(() => toDateKey(new Date()));
   const [date, setDate] = useState(today);
   const [picking, setPicking] = useState(false);
+  // "Gün seç" ile başka güne taşınan kayıt.
+  const [moving, setMoving] = useState<Appointment | null>(null);
   const [draftState, setDraft] = useState<EntryDraft | null>(null);
   const [saving, setSaving] = useState(false);
+  const [addAsFirm, setAddAsFirm] = useState(false);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [nowMinutes, setNowMinutes] = useState(minutesOfDay);
   const [focus, setFocus] = useState<{ minutes: number; token: number } | null>(null);
@@ -69,7 +100,24 @@ export default function DayScreen() {
   const [overlayY, setOverlayY] = useState(0);
   const menuId = menu?.id ?? null;
   const overlayRef = useRef<ComponentRef<typeof View>>(null);
-  const [undo, setUndo] = useState<{ message: string; run: () => Promise<unknown> } | null>(null);
+  // Bekleyenler paneli ve oradan bir firmayı sürükleyip güne ya da saate bırakmak.
+  const [waitingOpen, setWaitingOpen] = useState(false);
+  // Sürüklenen şey: bekleyenlerden bir firma ya da çubuğu açılmış bir firma kartı.
+  const [drag, setDrag] = useState<
+    ({ firm: Firm; card?: undefined } | { firm?: undefined; card: Appointment }) & { x: number; y: number } | null
+  >(null);
+  // Çubuk açıldığında ölçülen hafta şeridinin günleri; kart sürüklemesi buna bakar.
+  const menuDays = useRef<{ date: string; rect: Rect }[] | null>(null);
+  // Hafta şeridinin alt kenarı (sayfa koordinatı); firma kartının çubuğu bunun üstüne açılmaz.
+  const stripBottom = useRef<number | null>(null);
+  const [dragOverlayY, setDragOverlayY] = useState(0);
+  const dragOverlayRef = useRef<ComponentRef<typeof View>>(null);
+  const dragZones = useRef<{ page: Rect; days: { date: string; rect: Rect }[] } | null>(null);
+  const lastFinger = useRef<{ x: number; y: number } | null>(null);
+  const pageRef = useRef<DayPageHandle>(null);
+  const stripRef = useRef<WeekStripHandle>(null);
+  // run: null ise çubuk yalnızca bilgi verir.
+  const [undo, setUndo] = useState<{ message: string; run: (() => Promise<unknown>) | null } | null>(null);
 
   /** Gün sayfasını verilen saatin satırına kaydırır. */
   const focusOn = useCallback(
@@ -122,8 +170,22 @@ export default function DayScreen() {
   const settings = useSettings();
   const repos = useRepos();
   const appointments = useDayAppointments(date);
+  const firms = useFirms();
+  const waiting = useWaiting(today);
+  const dragging = drag !== null;
+  const untimed = untimedOf(appointments);
+  // Firması olmayan kullanıcının sayfası değişmez.
+  const showUntimed = firms.length > 0 || untimed.length > 0;
   const counts = useWeekCounts(weekOf(date));
-  const { create, update, remove, undoRemove } = useMutations();
+  const draftCounts = useWeekDraftCounts(weekOf(date));
+  const draftsInMonth = useDraftCount(monthOf(date));
+  const { createEntry, update, remove, undoRemove, sendToWaiting, prepareMonth, confirmMonth, dropFirm } = useMutations();
+  const action = monthAction({
+    today,
+    selected: date,
+    hasMonthlyFirm: firms.some((f) => f.monthly && f.deletedAt === null),
+    draftsInSelectedMonth: draftsInMonth,
+  });
 
   // Klavye açılınca sayfa küçülür; yazılan randevunun satırı klavyenin arkasında kalmasın.
   const entryStart = draftState?.startMinutes ?? null;
@@ -132,7 +194,20 @@ export default function DayScreen() {
     const timer = setTimeout(() => focusOn(entryStart), 80);
     return () => clearTimeout(timer);
   }, [keyboardVisible, entryStart, focusOn]);
-  const swipe = useHorizontalSwipe((direction) => setDate((d) => addDays(d, direction)), menu === null);
+  const swipe = useHorizontalSwipe((direction) => setDate((d) => addDays(d, direction)), menu === null && !dragging);
+
+  // Sürüklerken parmak sayfanın üst ya da alt kenarında durursa sayfa kendiliğinden kayar.
+  useEffect(() => {
+    if (!dragging) return;
+    const timer = setInterval(() => {
+      const zones = dragZones.current;
+      const finger = lastFinger.current;
+      if (!zones || !finger) return;
+      const dy = autoScrollDelta(finger.y, zones.page);
+      if (dy !== 0) pageRef.current?.scrollBy(dy);
+    }, 32);
+    return () => clearInterval(timer);
+  }, [dragging]);
 
   // Android'in geri tuşu çubuğu kapatır.
   const menuOpen = menu !== null;
@@ -151,8 +226,8 @@ export default function DayScreen() {
 
   useEffect(() => {
     let alive = true;
-    repos.appointments.suggest(query).then((list) => {
-      if (alive) setSuggestions(list.filter((s) => foldText(s.text) !== foldText(query)));
+    Promise.all([repos.firms.suggest(query), repos.appointments.suggest(query)]).then(([fromFirms, past]) => {
+      if (alive) setSuggestions(mergeSuggestions(fromFirms, past, query));
     });
     return () => {
       alive = false;
@@ -171,11 +246,23 @@ export default function DayScreen() {
   }
 
   const menuAppointment = menuId ? (appointments.find((a) => a.id === menuId) ?? null) : null;
+  // Silinmiş firmanın kaydı düz randevu gibi davranır.
+  const isFirmCard = menuAppointment?.firmId != null && firms.some((f) => f.id === menuAppointment.firmId);
+  const menuReactions = reactionsFor(isFirmCard);
 
   function openMenu(id: string, pageY: number) {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setHovered(null);
-    setMenu({ id, top: placeBar(pageY, window.height, insets.top), dragging: true });
+    const a = appointments.find((x) => x.id === id);
+    const firmCard = a?.firmId != null && firms.some((f) => f.id === a.firmId);
+    const top = firmCard
+      ? placeFirmBar(pageY, window.height, insets.top, stripBottom.current)
+      : placeBar(pageY, window.height, insets.top);
+    setMenu({ id, top, dragging: true });
+    menuDays.current = null;
+    void stripRef.current?.measureDays().then((days) => {
+      menuDays.current = days;
+    });
   }
 
   function closeMenu() {
@@ -188,13 +275,96 @@ export default function DayScreen() {
     closeMenu();
     if (!a) return;
     if (reaction === 'delete') void removeFromMenu(a);
+    else if (reaction === 'tomorrow') void moveTo(a, nextWorkDay(a.date, settings.offDays));
+    else if (reaction === 'waiting') void toWaiting(a);
+    else if (reaction === 'pickDay') setMoving(a);
     else void setStatusFromMenu(a, a.status === reaction ? 'planned' : reaction);
+  }
+
+  /** Kaydı başka güne taşır; geri alınca günü ve taslak durumu eski haline döner. */
+  async function moveTo(a: Appointment, day: string) {
+    if (day === a.date) return;
+    await update(a.id, { date: day });
+    setUndo({ message: tr.movedTo(weekdayIndex(day)), run: () => update(a.id, { date: a.date, isDraft: a.isDraft }) });
+  }
+
+  /** Ayın taslaklarını yazar; özet ve "Geri al" gösterir. */
+  async function prepare(month: string) {
+    const result = await prepareMonth(month);
+    if (result.count === 0) {
+      setUndo({ message: tr.preparedNone, run: null });
+      return;
+    }
+    setUndo({ message: tr.prepared(result.count, monthIndex(month)), run: result.undo });
+  }
+
+  async function confirm(month: string) {
+    const result = await confirmMonth(month);
+    if (result.count > 0) setUndo({ message: tr.confirmed(result.count), run: result.undo });
+  }
+
+  async function toWaiting(a: Appointment) {
+    const undoIt = await sendToWaiting(a, today);
+    setUndo({ message: tr.undoWaiting, run: undoIt });
+  }
+
+  /** Bekleyenlerdeki bir firmaya basılı tutulunca: firma parmakla birlikte sürüklenir. */
+  function startDrag(firm: Firm, x: number, y: number) {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    lastFinger.current = { x, y };
+    setDrag({ firm, x, y });
+    dragZones.current = null;
+    // Yerler sürükleme başlarken bir kez ölçülür; saat satırları kaydırmaya göre bırakırken hesaplanır.
+    void Promise.all([pageRef.current?.measurePage(), stripRef.current?.measureDays()]).then(([page, days]) => {
+      if (page) dragZones.current = { page, days: days ?? [] };
+    });
+  }
+
+  /** Çubuk açıkken parmak hafta şeridine çıkınca: çubuk kapanır, kart parmağı izler. */
+  function startCardDrag(card: Appointment, days: { date: string; rect: Rect }[], x: number, y: number) {
+    closeMenu();
+    void Haptics.selectionAsync().catch(() => {});
+    lastFinger.current = null;
+    // Kart yalnızca günlere bırakılır: sayfa alanı boş verilir, sayfa kendiliğinden kaymaz.
+    dragZones.current = { page: { x: 0, y: 0, width: 0, height: 0 }, days };
+    setDrag({ card, x, y });
+  }
+
+  async function finishDrag(x: number, y: number) {
+    const current = drag;
+    const zones = dragZones.current;
+    setDrag(null);
+    setWaitingOpen(false);
+    dragZones.current = null;
+    lastFinger.current = null;
+    if (current?.card) {
+      // Kart yalnızca hafta şeridindeki bir güne bırakılır; saati korunur.
+      const target = zones ? dropTargetAt({ days: zones.days, untimed: null, rows: [] }, x, y) : null;
+      if (target?.date) await moveTo(current.card, target.date);
+      return;
+    }
+    if (!current || !zones || !pageRef.current) return;
+    const target = dropTargetAt({ days: zones.days, ...pageRef.current.zonesIn(zones.page) }, x, y);
+    if (!target) return;
+    const undoIt = await dropFirm(current.firm.id, target.date ?? date, target.startMinutes);
+    setUndo({ message: tr.dropped(current.firm.name), run: undoIt });
   }
 
   // Parmak kaldırılmadan kaydırılırken altındaki seçenek izlenir.
   function trackFinger(pageX: number, pageY: number) {
+    if (drag) {
+      lastFinger.current = { x: pageX, y: pageY };
+      setDrag({ ...drag, x: pageX, y: pageY });
+      return;
+    }
     if (!menu?.dragging) return;
-    const index = hoveredIndex(barGeometry(window.width, menu.top), pageX, pageY);
+    const bar = barGeometry(window.width, menu.top);
+    const days = menuDays.current;
+    if (isFirmCard && menuAppointment && days && days.length > 0) {
+      const stripBottom = Math.max(...days.map((d) => d.rect.y + d.rect.height));
+      if (leavesBarTowardStrip(bar, stripBottom, pageX, pageY)) return startCardDrag(menuAppointment, days, pageX, pageY);
+    }
+    const index = hoveredIndex(bar, pageX, pageY, menuReactions.length);
     if (index === hovered) return;
     setHovered(index);
     if (index !== null) void Haptics.selectionAsync().catch(() => {});
@@ -203,9 +373,10 @@ export default function DayScreen() {
   // Parmak kalkınca: kalktığı yer bir seçeneğin üstündeyse o seçilir; değilse çubuk açık kalır,
   // dokunarak seçilir. Son hareketle kalkış arasında parmak kaymış olabilir, kalkış noktasına bakılır.
   function releaseFinger(pageX: number, pageY: number) {
+    if (drag) return void finishDrag(pageX, pageY);
     if (!menu?.dragging) return;
-    const index = hoveredIndex(barGeometry(window.width, menu.top), pageX, pageY);
-    if (index !== null) pick(REACTIONS[index]);
+    const index = hoveredIndex(barGeometry(window.width, menu.top), pageX, pageY, menuReactions.length);
+    if (index !== null) pick(menuReactions[index]);
     else {
       setHovered(null);
       setMenu({ ...menu, dragging: false });
@@ -226,7 +397,15 @@ export default function DayScreen() {
 
   function addAt(startMinutes: number) {
     // Giriş zaten açıksa yazılanı koruyup yalnızca saati taşır.
-    setDraft(draft ? stepStart(draft, startMinutes - draft.startMinutes) : newDraft(date, startMinutes, settings));
+    if (!draft) setDraft(newDraft(date, startMinutes, settings));
+    else {
+      const timed = setUntimed(draft, false, settings);
+      setDraft(stepStart(timed, startMinutes - (timed.startMinutes ?? startMinutes)));
+    }
+  }
+
+  function addUntimed() {
+    setDraft(draft ? setUntimed(draft, true, settings) : setUntimed(newDraft(date, settings.workStartMinutes, settings), true, settings));
   }
 
   /** Hızlı girişteki taslağı, telefon/adres/ücret eklenebilen tam forma taşır. */
@@ -237,11 +416,12 @@ export default function DayScreen() {
       params: {
         id: 'new',
         date: draft.date,
-        start: String(draft.startMinutes),
+        start: draft.startMinutes === null ? '' : String(draft.startMinutes),
         duration: String(draft.durationMinutes),
         text: draft.text,
         phone: draft.phone ?? '',
         address: draft.address ?? '',
+        firmId: draft.firmId ?? '',
       },
     });
     setDraft(null);
@@ -251,8 +431,9 @@ export default function DayScreen() {
     if (!draft || !canSave(draft) || saving) return;
     setSaving(true);
     try {
-      await create(draft);
+      await createEntry(draft, { addAsFirm: addAsFirm && canAddAsFirm(draft.text, draft.firmId, firms) });
       setDraft(null);
+      setAddAsFirm(false);
     } finally {
       setSaving(false);
     }
@@ -263,7 +444,14 @@ export default function DayScreen() {
       style={[styles.screen, { backgroundColor: theme.bg }]}
       edges={['top', 'left', 'right']}
       onTouchMove={(e) => trackFinger(e.nativeEvent.pageX, e.nativeEvent.pageY)}
-      onTouchEnd={(e) => releaseFinger(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
+      onTouchEnd={(e) => releaseFinger(e.nativeEvent.pageX, e.nativeEvent.pageY)}
+      onTouchCancel={() => {
+        // Sistem dokunmayı kestiyse sürüklenen firma hiçbir yere yazılmaz.
+        if (!drag) return;
+        setDrag(null);
+        dragZones.current = null;
+        lastFinger.current = null;
+      }}>
       <KeyboardAvoidingView style={styles.screen} behavior="padding">
         <View style={styles.header}>
           <View style={styles.titleBlock}>
@@ -304,32 +492,67 @@ export default function DayScreen() {
           </Pressable>
         </View>
         <WeekStrip
+          handle={stripRef}
           selected={date}
           today={today}
           counts={counts}
+          draftCounts={draftCounts}
+          action={
+            action === null
+              ? null
+              : action.kind === 'prepare'
+                ? { label: tr.prepareMonth(monthIndex(action.month)), onPress: () => void prepare(action.month) }
+                : { label: tr.confirmMonth, onPress: () => void confirm(action.month) }
+          }
           onSelect={setDate}
           onShiftWeek={(delta) => setDate((d) => addDays(d, delta * 7))}
           onPickDate={() => setPicking(true)}
         />
-        <View {...swipe} style={styles.screen}>
+        <View
+          {...swipe}
+          style={styles.screen}
+          // Şeridin yüksekliği değişince (ay düğmesi) sayfa da yer değiştirir; şeridin alt kenarı yeniden ölçülür.
+          onLayout={() =>
+            void stripRef.current?.measureDays().then((days) => {
+              if (days.length > 0) stripBottom.current = Math.max(...days.map((d) => d.rect.y + d.rect.height));
+            })
+          }>
           <DayPage
+            handle={pageRef}
             rows={rows}
             onAddAt={addAt}
             onOpen={(id) => router.push({ pathname: '/appointment/[id]', params: { id } })}
             onToggleDone={toggleDone}
             onMenu={openMenu}
-            scrollEnabled={menu === null}
+            scrollEnabled={menu === null && !dragging}
             nowMinutes={date === today ? nowMinutes : null}
             focus={focus}
+            untimed={untimed}
+            showUntimed={showUntimed}
+            onAddUntimed={addUntimed}
           />
+          {waiting.length > 0 || firms.length > 0 ? (
+            <WaitingPanel
+              items={waiting}
+              open={waitingOpen}
+              hidden={dragging}
+              onToggle={() => setWaitingOpen((o) => !o)}
+              onOpenFirm={(id) => router.push({ pathname: '/firms/[id]', params: { id } })}
+              onStartDrag={startDrag}
+            />
+          ) : null}
           {undo ? (
             <View style={[styles.undo, { bottom: draft ? 8 : insets.bottom + 88 }]}>
               <UndoBar
                 message={undo.message}
-                onUndo={() => {
-                  void undo.run();
-                  setUndo(null);
-                }}
+                onUndo={
+                  undo.run
+                    ? () => {
+                        void undo.run?.();
+                        setUndo(null);
+                      }
+                    : undefined
+                }
               />
             </View>
           ) : null}
@@ -356,11 +579,43 @@ export default function DayScreen() {
               onSave={save}
               onMore={openFullForm}
               onCancel={() => setDraft(null)}
+              onToggleUntimed={() => setDraft((d) => (d ? setUntimed(d, d.startMinutes !== null, settings) : d))}
+              addAsFirm={
+                canAddAsFirm(draft.text, draft.firmId, firms)
+                  ? { selected: addAsFirm, onToggle: () => setAddAsFirm((v) => !v) }
+                  : undefined
+              }
             />
           </View>
         ) : null}
       </KeyboardAvoidingView>
       {picking ? <DatePick value={date} onPick={setDate} onClose={() => setPicking(false)} /> : null}
+      {moving ? (
+        <DatePick
+          value={moving.date}
+          onPick={(day) => void moveTo(moving, day)}
+          onClose={() => setMoving(null)}
+        />
+      ) : null}
+      {drag ? (
+        // Parmağın altındaki küçük kart; dokunmaları kesmesin diye olayları geçirir.
+        <View
+          ref={dragOverlayRef}
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          onLayout={() => dragOverlayRef.current?.measure((_x, _y, _w, _h, _pageX, pageY) => setDragOverlayY(pageY))}>
+          <View
+            testID="drag-ghost"
+            style={[
+              styles.ghost,
+              { left: drag.x - 80, top: drag.y - dragOverlayY - 56, backgroundColor: theme.card, borderColor: theme.accent },
+            ]}>
+            <Text numberOfLines={1} style={[styles.ghostText, { color: theme.text }]}>
+              {drag.card ? drag.card.text : drag.firm.name}
+            </Text>
+          </View>
+        </View>
+      ) : null}
       {menu && menuAppointment ? (
         // Modal kullanılmıyor: ayrı bir pencere, basılı tutan parmağın hareketini kesip alırdı.
         <View
@@ -373,6 +628,7 @@ export default function DayScreen() {
             top={menu.top - overlayY}
             width={window.width}
             hovered={hovered}
+            reactions={menuReactions}
             onPick={pick}
             onClose={closeMenu}
           />
@@ -383,6 +639,21 @@ export default function DayScreen() {
 }
 
 const styles = StyleSheet.create({
+  ghost: {
+    position: 'absolute',
+    width: 160,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+    borderRadius: 12,
+    borderWidth: 2,
+    elevation: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  ghostText: { fontSize: 15, fontWeight: '700' },
   screen: { flex: 1 },
   undo: { position: 'absolute', left: 16, right: 16 },
   header: {

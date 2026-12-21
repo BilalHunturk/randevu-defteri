@@ -12,6 +12,7 @@ const value: FormValue = {
   phone: null,
   address: null,
   price: null,
+  firmId: null,
   status: 'planned',
 };
 
@@ -188,4 +189,39 @@ test('yeni randevuda durum ve sil yoktur; yazdıkça taslak güncellenir; yazı 
   await view.rerender(filled.ui);
   await fireEvent.press(screen.getByTestId('form-save'));
   expect(filled.h.onSave).toHaveBeenCalledTimes(1);
+});
+
+test('Saatsiz seçeneği: saatsiz kayıtta saat ve süre satırları gizlenir, düğme bildirir', async () => {
+  const { h } = setup();
+  const onToggleUntimed = jest.fn();
+  const view = await render(
+    <AppointmentForm value={value} isNew={false} conflicts={[]} {...h} onToggleUntimed={onToggleUntimed} />,
+  );
+  expect(screen.getByTestId('untimed-toggle')).not.toBeSelected();
+  expect(screen.getByTestId('time-step-5')).toBeTruthy();
+  await view.rerender(
+    <AppointmentForm
+      value={{ ...value, startMinutes: null, durationMinutes: null }}
+      isNew={false}
+      conflicts={[]}
+      {...h}
+      onToggleUntimed={onToggleUntimed}
+    />,
+  );
+  expect(screen.getByTestId('untimed-toggle')).toBeSelected();
+  expect(screen.queryByTestId('time-step-5')).toBeNull();
+  expect(screen.queryByTestId('form-duration-30')).toBeNull();
+  await fireEvent.press(screen.getByTestId('untimed-toggle'));
+  expect(onToggleUntimed).toHaveBeenCalledTimes(1);
+});
+
+test('Firmalara ekle satırı yalnızca istenince görünür ve dokununca bildirir', async () => {
+  const { h } = setup();
+  const onToggle = jest.fn();
+  const view = await render(<AppointmentForm value={value} isNew conflicts={[]} {...h} />);
+  expect(screen.queryByTestId('add-as-firm')).toBeNull();
+  await view.rerender(<AppointmentForm value={value} isNew conflicts={[]} {...h} addAsFirm={{ selected: true, onToggle }} />);
+  expect(screen.getByTestId('add-as-firm')).toBeSelected();
+  await fireEvent.press(screen.getByTestId('add-as-firm'));
+  expect(onToggle).toHaveBeenCalledTimes(1);
 });

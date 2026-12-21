@@ -44,12 +44,12 @@ test('çalışma saatleri 30 dakikalık adımlarla değişir ve kaydedilir', asy
   await fireEvent.press(screen.getByTestId('work-end-plus'));
   expect(await screen.findByLabelText('Çalışma başlangıcı: 08:30')).toBeTruthy();
   expect(await screen.findByLabelText('Çalışma bitişi: 19:30')).toBeTruthy();
-  expect(await repos.settings.get()).toEqual({ workStartMinutes: 510, workEndMinutes: 1170, slotMinutes: 30 });
+  expect(await repos.settings.get()).toEqual({ workStartMinutes: 510, workEndMinutes: 1170, slotMinutes: 30, offDays: [6] });
 });
 
 test('bitişi başlangıca eşitleyen değişiklik kaydedilmez ve uyarı gösterilir', async () => {
   const repos = await open(async ({ settings }) => {
-    await settings.save({ workStartMinutes: 540, workEndMinutes: 570, slotMinutes: 30 });
+    await settings.save({ workStartMinutes: 540, workEndMinutes: 570, slotMinutes: 30, offDays: [6] });
   });
   await fireEvent.press(screen.getByTestId('work-end-minus'));
   expect(await screen.findByText('Bitiş saati başlangıçtan sonra olmalı')).toBeTruthy();
@@ -75,8 +75,8 @@ test('yedekten yükle: onayda sayılar görünür, randevular ve ayarlar gelir',
     await appointments.create(draft({ text: 'telefondaki' }));
   });
   const incoming = [ap({ id: 'yedek-1', text: 'Çınar Apt. ilaçlama' }), ap({ id: 'yedek-2', text: 'Niyazi kesim' })];
-  const settings = { workStartMinutes: 480, workEndMinutes: 1260, slotMinutes: 15 as const };
-  picked.mockResolvedValue(serializeBackup(incoming, settings, new Date('2026-11-10T10:00:00.000Z')));
+  const settings = { workStartMinutes: 480, workEndMinutes: 1260, slotMinutes: 15 as const, offDays: [5, 6] };
+  picked.mockResolvedValue(serializeBackup(incoming, [], settings, new Date('2026-11-10T10:00:00.000Z')));
 
   await fireEvent.press(screen.getByTestId('backup-import'));
 
@@ -111,7 +111,7 @@ test('yedekteki her şey zaten telefondaysa hiçbir şey yazılmaz', async () =>
   });
   const same = await repos.appointments.exportAll();
   picked.mockResolvedValue(
-    serializeBackup(same, { workStartMinutes: 480, workEndMinutes: 1260, slotMinutes: 15 }, new Date()),
+    serializeBackup(same, [], { workStartMinutes: 480, workEndMinutes: 1260, slotMinutes: 15, offDays: [6] }, new Date()),
   );
   await fireEvent.press(screen.getByTestId('backup-import'));
   await waitFor(() => expect(notify).toHaveBeenCalledWith('Yedekteki her şey zaten telefonda'));
@@ -126,4 +126,16 @@ test('dosya seçmekten vazgeçilirse hiçbir şey olmaz', async () => {
   await waitFor(() => expect(picked).toHaveBeenCalledTimes(1));
   expect(notify).not.toHaveBeenCalled();
   expect(confirmAction).not.toHaveBeenCalled();
+});
+
+test('Cumartesi seçilince offDays [5,6] kaydedilir; Firmalar satırı firmalara gider', async () => {
+  const { router } = jest.requireMock('expo-router');
+  const repos = await open();
+  expect(screen.getByTestId('offday-6')).toBeSelected();
+  expect(screen.getByTestId('offday-5')).not.toBeSelected();
+  await fireEvent.press(screen.getByTestId('offday-5'));
+  await waitFor(() => expect(screen.getByTestId('offday-5')).toBeSelected());
+  expect((await repos.settings.get()).offDays).toEqual([5, 6]);
+  await fireEvent.press(screen.getByTestId('settings-firms'));
+  expect(router.push).toHaveBeenCalledWith('/firms');
 });

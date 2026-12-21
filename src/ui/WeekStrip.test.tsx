@@ -42,3 +42,27 @@ test('oklar haftayı değiştirir, ay adı tarih seçiciyi açar', async () => {
   expect(onShiftWeek.mock.calls).toEqual([[-1], [1]]);
   expect(onPickDate).toHaveBeenCalledTimes(1);
 });
+
+test('taslaklar soluk nokta, toplam en çok üç', async () => {
+  await render(
+    <WeekStrip
+      {...base}
+      counts={{ '2026-11-10': 4, '2026-11-12': 2 }}
+      draftCounts={{ '2026-11-10': 3, '2026-11-12': 2 }}
+    />,
+  );
+  expect(screen.getAllByTestId('dot-2026-11-10')).toHaveLength(1);
+  expect(screen.getAllByTestId('draftdot-2026-11-10')).toHaveLength(2);
+  expect(screen.queryAllByTestId('dot-2026-11-12')).toHaveLength(0);
+  expect(screen.getAllByTestId('draftdot-2026-11-12')).toHaveLength(2);
+});
+
+test('action verilince başlıkta düğme görünür ve basılır', async () => {
+  const onPress = jest.fn();
+  const view = await render(<WeekStrip {...base} />);
+  expect(screen.queryByTestId('month-action')).toBeNull();
+  await view.rerender(<WeekStrip {...base} action={{ label: 'Ayı onayla', onPress }} />);
+  expect(screen.getByText('Ayı onayla')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('month-action'));
+  expect(onPress).toHaveBeenCalledTimes(1);
+});

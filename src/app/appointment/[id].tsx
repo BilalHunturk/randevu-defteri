@@ -4,11 +4,12 @@ import { KeyboardAvoidingView, Linking, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { AppointmentPatch } from '@/data/appointmentsRepo';
-import { newDraft, setDuration, type EntryDraft } from '@/domain/entryDraft';
+import { newDraft, setDuration, setUntimed, type EntryDraft } from '@/domain/entryDraft';
 import { findOverlaps } from '@/domain/overlap';
 import { toDateKey } from '@/domain/time';
 import type { Appointment } from '@/domain/types';
-import { useDataVersion, useDayAppointments, useMutations, useRepos, useSettings } from '@/state/AppData';
+import { useDataVersion, useDayAppointments, useFirms, useMutations, useRepos, useSettings } from '@/state/AppData';
+import { canAddAsFirm } from '@/visits/firmMatch';
 import { tr } from '@/strings/tr';
 import { AppointmentForm } from '@/ui/AppointmentForm';
 import { DatePick } from '@/ui/DatePick';
@@ -23,6 +24,7 @@ type Params = {
   text?: string;
   phone?: string;
   address?: string;
+  firmId?: string;
 };
 
 function goBack() {
@@ -49,7 +51,7 @@ export default function AppointmentScreen() {
 
 function NewAppointment({ params }: { params: Params }) {
   const settings = useSettings();
-  const { create } = useMutations();
+  const { createEntry } = useMutations();
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<EntryDraft>(() => {
@@ -60,20 +62,25 @@ function NewAppointment({ params }: { params: Params }) {
       settings,
     );
     const duration = Number(params.duration);
+    // Hızlı girişten saatsiz gelen taslakta başlangıç boş metindir.
+    const timed = Number.isFinite(duration) && duration > 0 ? setDuration(base, duration) : base;
     return {
-      ...(Number.isFinite(duration) && duration > 0 ? setDuration(base, duration) : base),
+      ...(params.start === '' ? setUntimed(timed, true, settings) : timed),
       text: params.text ?? '',
       phone: params.phone || null,
       address: params.address || null,
+      firmId: params.firmId || null,
     };
   });
+  const firms = useFirms();
+  const [addAsFirm, setAddAsFirm] = useState(false);
   const sameDay = useDayAppointments(draft.date);
 
   async function save() {
     if (saving || draft.text.trim() === '') return;
     setSaving(true);
     try {
-      await create(draft);
+      await createEntry(draft, { addAsFirm: addAsFirm && canAddAsFirm(draft.text, draft.firmId, firms) });
       goBack();
     } finally {
       setSaving(false);
@@ -92,6 +99,12 @@ function NewAppointment({ params }: { params: Params }) {
         onClose={goBack}
         onPickDate={() => setPicking(true)}
         onOpenUrl={openUrl}
+        onToggleUntimed={() => setDraft((d) => setUntimed(d, d.startMinutes !== null, settings))}
+        addAsFirm={
+          canAddAsFirm(draft.text, draft.firmId, firms)
+            ? { selected: addAsFirm, onToggle: () => setAddAsFirm((v) => !v) }
+            : undefined
+        }
       />
       {picking ? (
         <DatePick
@@ -111,6 +124,7 @@ function withoutStatus(patch: AppointmentPatch): Partial<EntryDraft> {
 
 function ExistingAppointment({ id }: { id: string }) {
   const repos = useRepos();
+  const settings = useSettings();
   const version = useDataVersion();
   const { update, remove } = useMutations();
   const [picking, setPicking] = useState(false);
@@ -148,6 +162,10 @@ function ExistingAppointment({ id }: { id: string }) {
         onClose={goBack}
         onPickDate={() => setPicking(true)}
         onOpenUrl={openUrl}
+        onToggleUntimed={() => {
+          const next = setUntimed(found, found.startMinutes !== null, settings);
+          patch({ startMinutes: next.startMinutes, durationMinutes: next.durationMinutes });
+        }}
       />
       {picking ? (
         <DatePick value={found.date} onPick={(date) => patch({ date })} onClose={() => setPicking(false)} />
