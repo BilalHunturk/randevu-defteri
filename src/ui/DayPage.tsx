@@ -22,6 +22,11 @@ interface Props {
   nowMinutes?: number | null;
   /** `token` her değiştiğinde sayfa bu saatin satırına kayar. */
   focus?: { minutes: number; token: number } | null;
+  /** O günün saatsiz kayıtları; sayfanın en üstündeki Saatsiz satırında çizilir. */
+  untimed?: Appointment[];
+  /** Saatsiz satırı görünsün mü (firma varsa ya da o gün saatsiz kayıt varsa). */
+  showUntimed?: boolean;
+  onAddUntimed?(): void;
 }
 
 const TIME_COLUMN = 64;
@@ -37,6 +42,9 @@ export function DayPage({
   scrollEnabled = true,
   nowMinutes = null,
   focus = null,
+  untimed = [],
+  showUntimed = false,
+  onAddUntimed,
 }: Props) {
   const theme = useTheme();
   const slot = rows.length > 1 ? rows[1].startMinutes - rows[0].startMinutes : 0;
@@ -78,6 +86,34 @@ export function DayPage({
       scrollEnabled={scrollEnabled}
       keyboardShouldPersistTaps="always"
       contentContainerStyle={styles.content}>
+      {showUntimed ? (
+        <View testID="untimed-row" style={[styles.row, styles.untimedRow, { borderBottomColor: theme.line }]}>
+          <Text style={[styles.untimedLabel, { color: theme.textMuted }]}>{tr.untimed}</Text>
+          <View style={styles.content2}>
+            <View style={styles.cards}>
+              {untimed.map((a) => (
+                <Card
+                  key={a.id}
+                  a={a}
+                  theme={theme}
+                  showTime={false}
+                  onOpen={onOpen}
+                  onToggleDone={onToggleDone}
+                  onMenu={onMenu}
+                />
+              ))}
+            </View>
+            <Pressable
+              testID="untimed-add"
+              accessibilityRole="button"
+              accessibilityLabel={tr.addUntimed}
+              style={({ pressed }) => [untimed.length > 0 ? styles.addMore : styles.emptySlot, pressed && { backgroundColor: theme.accentSoft }]}
+              onPress={() => onAddUntimed?.()}>
+              {untimed.length > 0 ? <Ionicons name="add" size={22} color={theme.textFaint} /> : null}
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
       {rows.map((row) => {
         const time = formatMinutes(row.startMinutes);
         const isHour = row.startMinutes % 60 === 0;
@@ -118,7 +154,7 @@ export function DayPage({
                         key={a.id}
                         a={a}
                         theme={theme}
-                        showTime={a.startMinutes !== row.startMinutes || a.durationMinutes > slot}
+                        showTime={a.startMinutes !== row.startMinutes || (a.durationMinutes ?? 0) > slot}
                         onOpen={onOpen}
                         onToggleDone={onToggleDone}
                         onMenu={onMenu}
@@ -166,9 +202,10 @@ function Card(props: {
   const cancelled = a.status === 'cancelled';
   const faded = cancelled || a.status === 'noShow';
 
-  const timeNote = props.showTime
-    ? `${formatMinutes(a.startMinutes)}–${formatMinutes(a.startMinutes + a.durationMinutes)}`
-    : null;
+  const timeNote =
+    props.showTime && a.startMinutes !== null && a.durationMinutes !== null
+      ? `${formatMinutes(a.startMinutes)}–${formatMinutes(a.startMinutes + a.durationMinutes)}`
+      : null;
   const statusNote = cancelled ? tr.statusCancelled : a.status === 'noShow' ? tr.statusNoShow : null;
 
   return (
@@ -245,6 +282,8 @@ const styles = StyleSheet.create({
   stripes: { position: 'absolute', left: 0, top: 0, bottom: 0, flexDirection: 'row', gap: 3 },
   stripe: { width: STRIPE, opacity: 0.55 },
   emptySlot: { flex: 1, minHeight: sizes.rowMin },
+  untimedRow: { borderTopWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  untimedLabel: { width: TIME_COLUMN, paddingTop: 9, paddingLeft: sizes.pad, fontSize: 12, fontWeight: '700' },
   cards: { flex: 1, paddingVertical: 4, gap: 4 },
   addMore: { width: sizes.touch, alignItems: 'center', justifyContent: 'center' },
   now: { position: 'absolute', left: TIME_COLUMN - 6, right: 0, height: 10, marginTop: -5, flexDirection: 'row', alignItems: 'center' },

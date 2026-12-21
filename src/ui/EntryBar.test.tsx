@@ -92,3 +92,24 @@ test('vazgeç ve ayrıntı düğmeleri bildirir', async () => {
   expect(h.onCancel).toHaveBeenCalledTimes(1);
   expect(h.onMore).toHaveBeenCalledTimes(1);
 });
+
+test('Saatsiz düğmesi saatsize geçirir; saatsiz taslakta saat ve süre seçimi gizlenir', async () => {
+  const h = handlers();
+  const onToggleUntimed = jest.fn();
+  const view = await render(
+    <EntryBar draft={base} suggestions={[]} conflicts={[]} {...h} onToggleUntimed={onToggleUntimed} />,
+  );
+  expect(screen.getByTestId('untimed-toggle')).not.toBeSelected();
+  await fireEvent.press(screen.getByTestId('untimed-toggle'));
+  expect(onToggleUntimed).toHaveBeenCalledTimes(1);
+
+  const untimed = { ...base, startMinutes: null, durationMinutes: null };
+  await view.rerender(
+    <EntryBar draft={untimed} suggestions={[]} conflicts={[]} {...h} onToggleUntimed={onToggleUntimed} />,
+  );
+  expect(screen.getByTestId('untimed-toggle')).toBeSelected();
+  expect(screen.queryByTestId('duration-30')).toBeNull();
+  expect(screen.getByTestId('entry-time')).toHaveTextContent('Saatsiz');
+  await fireEvent.press(screen.getByTestId('entry-time'));
+  expect(onToggleUntimed).toHaveBeenCalledTimes(2);
+});

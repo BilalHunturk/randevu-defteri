@@ -49,6 +49,8 @@ export const tr = {
   startTime: 'Başlangıç',
   entryPlaceholder: 'İlhan abi, saç sakal',
   conflictWarning: 'Bu saatte başka randevu var',
+  untimed: 'Saatsiz',
+  addUntimed: 'Saatsiz kayıt ekle',
 
   back: 'Geri',
   appointment: 'Randevu',

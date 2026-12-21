@@ -80,7 +80,7 @@ export function SearchScreen() {
               ]}
               onPress={() => router.push({ pathname: '/appointment/[id]', params: { id: item.id } })}>
               <Text style={[styles.when, { color: theme.textMuted }]}>
-                {`${formatDayTitle(item.date, true)} · ${formatMinutes(item.startMinutes)}`}
+                {`${formatDayTitle(item.date, true)} · ${item.startMinutes === null ? tr.untimed : formatMinutes(item.startMinutes)}`}
               </Text>
               <Text
                 numberOfLines={2}

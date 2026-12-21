@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Linking, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { AppointmentPatch } from '@/data/appointmentsRepo';
-import { newDraft, setDuration, type EntryDraft } from '@/domain/entryDraft';
+import { newDraft, setDuration, setUntimed, type EntryDraft } from '@/domain/entryDraft';
 import { findOverlaps } from '@/domain/overlap';
 import { toDateKey } from '@/domain/time';
 import type { Appointment } from '@/domain/types';
@@ -60,8 +60,10 @@ function NewAppointment({ params }: { params: Params }) {
       settings,
     );
     const duration = Number(params.duration);
+    // Hızlı girişten saatsiz gelen taslakta başlangıç boş metindir.
+    const timed = Number.isFinite(duration) && duration > 0 ? setDuration(base, duration) : base;
     return {
-      ...(Number.isFinite(duration) && duration > 0 ? setDuration(base, duration) : base),
+      ...(params.start === '' ? setUntimed(timed, true, settings) : timed),
       text: params.text ?? '',
       phone: params.phone || null,
       address: params.address || null,
@@ -92,6 +94,7 @@ function NewAppointment({ params }: { params: Params }) {
         onClose={goBack}
         onPickDate={() => setPicking(true)}
         onOpenUrl={openUrl}
+        onToggleUntimed={() => setDraft((d) => setUntimed(d, d.startMinutes !== null, settings))}
       />
       {picking ? (
         <DatePick
@@ -111,6 +114,7 @@ function withoutStatus(patch: AppointmentPatch): Partial<EntryDraft> {
 
 function ExistingAppointment({ id }: { id: string }) {
   const repos = useRepos();
+  const settings = useSettings();
   const version = useDataVersion();
   const { update, remove } = useMutations();
   const [picking, setPicking] = useState(false);
@@ -148,6 +152,10 @@ function ExistingAppointment({ id }: { id: string }) {
         onClose={goBack}
         onPickDate={() => setPicking(true)}
         onOpenUrl={openUrl}
+        onToggleUntimed={() => {
+          const next = setUntimed(found, found.startMinutes !== null, settings);
+          patch({ startMinutes: next.startMinutes, durationMinutes: next.durationMinutes });
+        }}
       />
       {picking ? (
         <DatePick value={found.date} onPick={(date) => patch({ date })} onClose={() => setPicking(false)} />

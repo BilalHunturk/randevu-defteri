@@ -14,13 +14,13 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { buildDayRows } from '@/domain/dayRows';
-import { canSave, defaultStartForAdd, newDraft, stepStart, type EntryDraft } from '@/domain/entryDraft';
+import { buildDayRows, untimedOf } from '@/domain/dayRows';
+import { canSave, defaultStartForAdd, newDraft, setUntimed, stepStart, type EntryDraft } from '@/domain/entryDraft';
 import { findOverlaps } from '@/domain/overlap';
 import { foldText } from '@/domain/textFold';
 import { addDays, fromDateKey, toDateKey, weekOf } from '@/domain/time';
 import type { Appointment, AppointmentStatus, Suggestion } from '@/domain/types';
-import { useDayAppointments, useMutations, useRepos, useSettings, useWeekCounts } from '@/state/AppData';
+import { useDayAppointments, useFirms, useMutations, useRepos, useSettings, useWeekCounts } from '@/state/AppData';
 import { tr } from '@/strings/tr';
 import { DatePick } from '@/ui/DatePick';
 import { DayPage } from '@/ui/DayPage';
@@ -122,6 +122,10 @@ export default function DayScreen() {
   const settings = useSettings();
   const repos = useRepos();
   const appointments = useDayAppointments(date);
+  const firms = useFirms();
+  const untimed = untimedOf(appointments);
+  // Firması olmayan kullanıcının sayfası değişmez.
+  const showUntimed = firms.length > 0 || untimed.length > 0;
   const counts = useWeekCounts(weekOf(date));
   const { create, update, remove, undoRemove } = useMutations();
 
@@ -226,7 +230,15 @@ export default function DayScreen() {
 
   function addAt(startMinutes: number) {
     // Giriş zaten açıksa yazılanı koruyup yalnızca saati taşır.
-    setDraft(draft ? stepStart(draft, startMinutes - draft.startMinutes) : newDraft(date, startMinutes, settings));
+    if (!draft) setDraft(newDraft(date, startMinutes, settings));
+    else {
+      const timed = setUntimed(draft, false, settings);
+      setDraft(stepStart(timed, startMinutes - (timed.startMinutes ?? startMinutes)));
+    }
+  }
+
+  function addUntimed() {
+    setDraft(draft ? setUntimed(draft, true, settings) : setUntimed(newDraft(date, settings.workStartMinutes, settings), true, settings));
   }
 
   /** Hızlı girişteki taslağı, telefon/adres/ücret eklenebilen tam forma taşır. */
@@ -237,7 +249,7 @@ export default function DayScreen() {
       params: {
         id: 'new',
         date: draft.date,
-        start: String(draft.startMinutes),
+        start: draft.startMinutes === null ? '' : String(draft.startMinutes),
         duration: String(draft.durationMinutes),
         text: draft.text,
         phone: draft.phone ?? '',
@@ -321,6 +333,9 @@ export default function DayScreen() {
             scrollEnabled={menu === null}
             nowMinutes={date === today ? nowMinutes : null}
             focus={focus}
+            untimed={untimed}
+            showUntimed={showUntimed}
+            onAddUntimed={addUntimed}
           />
           {undo ? (
             <View style={[styles.undo, { bottom: draft ? 8 : insets.bottom + 88 }]}>
@@ -356,6 +371,7 @@ export default function DayScreen() {
               onSave={save}
               onMore={openFullForm}
               onCancel={() => setDraft(null)}
+              onToggleUntimed={() => setDraft((d) => (d ? setUntimed(d, d.startMinutes !== null, settings) : d))}
             />
           </View>
         ) : null}

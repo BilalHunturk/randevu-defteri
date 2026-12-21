@@ -15,3 +15,10 @@ test('iptal, silinmiş, başka gün ve kendisi sayılmaz', () => {
   expect(findOverlaps(base, [ap({ date: '2026-11-11' })])).toEqual([]);
   expect(findOverlaps({ ...base, id: 'a' }, [ap({ id: 'a' })])).toEqual([]);
 });
+
+test('saatsiz kayıt çakışmaya girmez', () => {
+  const timed = ap({ id: 'a', startMinutes: 990, durationMinutes: 30 });
+  const untimed = ap({ id: 'u', startMinutes: null, durationMinutes: null });
+  expect(findOverlaps({ date: timed.date, startMinutes: 990, durationMinutes: 30 }, [timed, untimed])).toEqual([timed]);
+  expect(findOverlaps({ date: timed.date, startMinutes: null, durationMinutes: null }, [timed, untimed])).toEqual([]);
+});
