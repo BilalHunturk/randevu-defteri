@@ -1,10 +1,7 @@
-/** Dosya firma listesi olarak okunamadı. */
-export class ImportFileError extends Error {
-  constructor(public reason: 'encoding' | 'format' | 'empty') {
-    super(reason);
-    this.name = 'ImportFileError';
-  }
-}
+import { ImportFileError } from './importError';
+import { readXlsxRows } from './xlsxRows';
+
+export { ImportFileError };
 
 /**
  * UTF-8 çözer; bozuk bayt '\uFFFD' olur. Telefonun JS motorunda TextDecoder'ın varlığı
@@ -119,7 +116,7 @@ export function parseJsonRows(text: string): Record<string, unknown>[] {
 /** Uzantıya göre: .csv/.txt → CSV, .json → JSON, .xlsx → Excel. Bilinmeyen uzantıda içeriğe bakılır. */
 export function readImportRows(fileName: string, bytes: Uint8Array): Record<string, unknown>[] {
   const ext = /\.([a-z0-9]+)$/i.exec(fileName)?.[1]?.toLowerCase() ?? '';
-  if (ext === 'xlsx') throw new ImportFileError('format');
+  if (ext === 'xlsx') return readXlsxRows(bytes);
   const text = decodeUtf8(bytes);
   if (ext === 'json') return parseJsonRows(text);
   if (ext === 'csv' || ext === 'txt') return parseCsv(text);
