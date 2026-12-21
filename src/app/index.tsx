@@ -25,7 +25,8 @@ import { tr } from '@/strings/tr';
 import { DatePick } from '@/ui/DatePick';
 import { DayPage } from '@/ui/DayPage';
 import { ReactionBar } from '@/ui/ReactionBar';
-import { barGeometry, hoveredIndex, placeBar, REACTIONS, type Reaction } from '@/ui/reactionGeometry';
+import { barGeometry, hoveredIndex, placeBar, reactionsFor, type Reaction } from '@/ui/reactionGeometry';
+import { nextWorkDay, weekdayIndex } from '@/visits/calendar';
 import { EntryBar } from '@/ui/EntryBar';
 import { sizes, useTheme } from '@/ui/theme';
 import { UndoBar } from '@/ui/UndoBar';
@@ -55,6 +56,8 @@ export default function DayScreen() {
   const [today, setToday] = useState(() => toDateKey(new Date()));
   const [date, setDate] = useState(today);
   const [picking, setPicking] = useState(false);
+  // "Gün seç" ile başka güne taşınan kayıt.
+  const [moving, setMoving] = useState<Appointment | null>(null);
   const [draftState, setDraft] = useState<EntryDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [addAsFirm, setAddAsFirm] = useState(false);
@@ -128,7 +131,7 @@ export default function DayScreen() {
   // Firması olmayan kullanıcının sayfası değişmez.
   const showUntimed = firms.length > 0 || untimed.length > 0;
   const counts = useWeekCounts(weekOf(date));
-  const { createEntry, update, remove, undoRemove } = useMutations();
+  const { createEntry, update, remove, undoRemove, sendToWaiting } = useMutations();
 
   // Klavye açılınca sayfa küçülür; yazılan randevunun satırı klavyenin arkasında kalmasın.
   const entryStart = draftState?.startMinutes ?? null;
@@ -176,6 +179,10 @@ export default function DayScreen() {
   }
 
   const menuAppointment = menuId ? (appointments.find((a) => a.id === menuId) ?? null) : null;
+  // Silinmiş firmanın kaydı düz randevu gibi davranır.
+  const menuReactions = reactionsFor(
+    menuAppointment?.firmId != null && firms.some((f) => f.id === menuAppointment.firmId),
+  );
 
   function openMenu(id: string, pageY: number) {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -193,13 +200,28 @@ export default function DayScreen() {
     closeMenu();
     if (!a) return;
     if (reaction === 'delete') void removeFromMenu(a);
+    else if (reaction === 'tomorrow') void moveTo(a, nextWorkDay(a.date, settings.offDays));
+    else if (reaction === 'waiting') void toWaiting(a);
+    else if (reaction === 'pickDay') setMoving(a);
     else void setStatusFromMenu(a, a.status === reaction ? 'planned' : reaction);
+  }
+
+  /** Kaydı başka güne taşır; geri alınca günü ve taslak durumu eski haline döner. */
+  async function moveTo(a: Appointment, day: string) {
+    if (day === a.date) return;
+    await update(a.id, { date: day });
+    setUndo({ message: tr.movedTo(weekdayIndex(day)), run: () => update(a.id, { date: a.date, isDraft: a.isDraft }) });
+  }
+
+  async function toWaiting(a: Appointment) {
+    const undoIt = await sendToWaiting(a, today);
+    setUndo({ message: tr.undoWaiting, run: undoIt });
   }
 
   // Parmak kaldırılmadan kaydırılırken altındaki seçenek izlenir.
   function trackFinger(pageX: number, pageY: number) {
     if (!menu?.dragging) return;
-    const index = hoveredIndex(barGeometry(window.width, menu.top), pageX, pageY);
+    const index = hoveredIndex(barGeometry(window.width, menu.top), pageX, pageY, menuReactions.length);
     if (index === hovered) return;
     setHovered(index);
     if (index !== null) void Haptics.selectionAsync().catch(() => {});
@@ -209,8 +231,8 @@ export default function DayScreen() {
   // dokunarak seçilir. Son hareketle kalkış arasında parmak kaymış olabilir, kalkış noktasına bakılır.
   function releaseFinger(pageX: number, pageY: number) {
     if (!menu?.dragging) return;
-    const index = hoveredIndex(barGeometry(window.width, menu.top), pageX, pageY);
-    if (index !== null) pick(REACTIONS[index]);
+    const index = hoveredIndex(barGeometry(window.width, menu.top), pageX, pageY, menuReactions.length);
+    if (index !== null) pick(menuReactions[index]);
     else {
       setHovered(null);
       setMenu({ ...menu, dragging: false });
@@ -385,6 +407,13 @@ export default function DayScreen() {
         ) : null}
       </KeyboardAvoidingView>
       {picking ? <DatePick value={date} onPick={setDate} onClose={() => setPicking(false)} /> : null}
+      {moving ? (
+        <DatePick
+          value={moving.date}
+          onPick={(day) => void moveTo(moving, day)}
+          onClose={() => setMoving(null)}
+        />
+      ) : null}
       {menu && menuAppointment ? (
         // Modal kullanılmıyor: ayrı bir pencere, basılı tutan parmağın hareketini kesip alırdı.
         <View
@@ -397,6 +426,7 @@ export default function DayScreen() {
             top={menu.top - overlayY}
             width={window.width}
             hovered={hovered}
+            reactions={menuReactions}
             onPick={pick}
             onClose={closeMenu}
           />

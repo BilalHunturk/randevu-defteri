@@ -51,6 +51,13 @@ export const tr = {
   conflictWarning: 'Bu saatte başka randevu var',
   untimed: 'Saatsiz',
   addAsFirm: 'Firmalara ekle',
+  tomorrow: 'Yarına',
+  toWaiting: 'Bekleyene',
+  pickDay: 'Gün seç',
+  undoWaiting: 'Bekleyenlere alındı',
+  /** Hafta günü (0 = Pazartesi) yönelme ekiyle: "Salı'ya taşındı". */
+  movedTo: (weekday: number) =>
+    `${["Pazartesi'ye", "Salı'ya", "Çarşamba'ya", "Perşembe'ye", "Cuma'ya", "Cumartesi'ye", "Pazar'a"][weekday]} taşındı`,
   addUntimed: 'Saatsiz kayıt ekle',
 
   back: 'Geri',

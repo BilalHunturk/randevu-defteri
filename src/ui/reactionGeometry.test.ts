@@ -1,4 +1,4 @@
-import { BAR_HEIGHT, barGeometry, hoveredIndex, placeBar, REACTIONS } from './reactionGeometry';
+import { BAR_HEIGHT, barGeometry, hoveredIndex, placeBar, reactionsFor, REACTIONS } from './reactionGeometry';
 
 const SCREEN = { width: 400, height: 800 };
 
@@ -41,4 +41,19 @@ test('çubuğun yanından ya da çok uzağından geçen parmak hiçbir şeyi se�
   expect(hoveredIndex(g, g.left - 5, y)).toBeNull();
   expect(hoveredIndex(g, g.left + g.width + 5, y)).toBeNull();
   expect(hoveredIndex(g, 200, g.top - 120)).toBeNull();
+});
+
+test('firma kartında beş seçenek, düz randevuda dört', () => {
+  expect(reactionsFor(true)).toEqual(['done', 'tomorrow', 'waiting', 'pickDay', 'delete']);
+  expect(reactionsFor(false)).toEqual(REACTIONS);
+});
+
+test('beş seçenekte parmağın altındaki seçenek doğru bulunur', () => {
+  const g = barGeometry(SCREEN.width, 300);
+  const y = g.top + g.height / 2;
+  const step = g.width / 5;
+  expect(hoveredIndex(g, g.left + step * 0.5, y, 5)).toBe(0);
+  expect(hoveredIndex(g, g.left + step * 2.5, y, 5)).toBe(2);
+  expect(hoveredIndex(g, g.left + step * 4.5, y, 5)).toBe(4);
+  expect(hoveredIndex(g, g.left + g.width - 1, y, 5)).toBe(4);
 });
