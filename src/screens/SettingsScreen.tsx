@@ -143,6 +143,46 @@ export function SettingsScreen() {
         </View>
         <Text style={[styles.hint, { color: theme.textMuted }]}>{tr.slotLengthHint}</Text>
 
+        <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>{tr.offDays.toLocaleUpperCase('tr')}</Text>
+        <View style={[styles.segment, { backgroundColor: theme.surface }]}>
+          {tr.weekdaysShort.map((label, day) => {
+            const selected = settings.offDays.includes(day);
+            return (
+              <Pressable
+                key={day}
+                testID={`offday-${day}`}
+                accessibilityRole="button"
+                accessibilityLabel={tr.weekdaysLong[day]}
+                accessibilityState={{ selected }}
+                style={[styles.segmentItem, selected && [styles.segmentSelected, { backgroundColor: theme.card }]]}
+                onPress={() =>
+                  change({
+                    ...settings,
+                    offDays: selected
+                      ? settings.offDays.filter((d) => d !== day)
+                      : [...settings.offDays, day].sort((a, b) => a - b),
+                  })
+                }>
+                <Text style={[styles.dayText, { color: selected ? theme.accent : theme.textMuted }]}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={[styles.hint, { color: theme.textMuted }]}>{tr.offDaysHint}</Text>
+
+        <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>{tr.firms.toLocaleUpperCase('tr')}</Text>
+        <View style={[styles.card, { backgroundColor: theme.card }]}>
+          <Pressable
+            testID="settings-firms"
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.actionRow, pressed && { backgroundColor: theme.surface }]}
+            onPress={() => router.push('/firms')}>
+            <Ionicons name="business-outline" size={22} color={theme.text} />
+            <Text style={[styles.actionText, styles.grow, { color: theme.text }]}>{tr.firms}</Text>
+            <Ionicons name="chevron-forward" size={18} color={theme.textFaint} />
+          </Pressable>
+        </View>
+
         <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>{tr.backup.toLocaleUpperCase('tr')}</Text>
         <View style={[styles.card, { backgroundColor: theme.card }]}>
           <Pressable
@@ -232,6 +272,8 @@ const styles = StyleSheet.create({
   segmentItem: { flex: 1, minHeight: 44, borderRadius: sizes.radius, alignItems: 'center', justifyContent: 'center' },
   segmentSelected: { elevation: 2, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
   segmentText: { fontSize: 15, fontWeight: '700' },
+  dayText: { fontSize: 13, fontWeight: '700' },
+  grow: { flex: 1 },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingHorizontal: sizes.pad },
   actionText: { fontSize: 16, fontWeight: '600' },
 });

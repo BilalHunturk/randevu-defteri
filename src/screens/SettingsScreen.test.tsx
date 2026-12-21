@@ -127,3 +127,15 @@ test('dosya seçmekten vazgeçilirse hiçbir şey olmaz', async () => {
   expect(notify).not.toHaveBeenCalled();
   expect(confirmAction).not.toHaveBeenCalled();
 });
+
+test('Cumartesi seçilince offDays [5,6] kaydedilir; Firmalar satırı firmalara gider', async () => {
+  const { router } = jest.requireMock('expo-router');
+  const repos = await open();
+  expect(screen.getByTestId('offday-6')).toBeSelected();
+  expect(screen.getByTestId('offday-5')).not.toBeSelected();
+  await fireEvent.press(screen.getByTestId('offday-5'));
+  await waitFor(() => expect(screen.getByTestId('offday-5')).toBeSelected());
+  expect((await repos.settings.get()).offDays).toEqual([5, 6]);
+  await fireEvent.press(screen.getByTestId('settings-firms'));
+  expect(router.push).toHaveBeenCalledWith('/firms');
+});

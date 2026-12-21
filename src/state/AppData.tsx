@@ -10,7 +10,8 @@ import { planRestore, type BackupFile } from '@/domain/backup';
 import type { EntryDraft } from '@/domain/entryDraft';
 import type { Appointment, Settings } from '@/domain/types';
 import { canAddAsFirm, findFirmByName } from '@/visits/firmMatch';
-import type { ImportPlan } from '@/visits/importRows';
+import { planImport, type ImportedFirm, type ImportPlan } from '@/visits/importRows';
+import { lastVisitByFirm } from '@/visits/lastVisit';
 import { planMonth } from '@/visits/prepare';
 import type { Firm, WaitingItem } from '@/visits/types';
 import { waitingList } from '@/visits/waiting';
@@ -35,6 +36,7 @@ interface Value {
   /** Okuyup yazan işlemleri sıraya sokar: biri bitmeden diğeri başlamaz. */
   serial<T>(fn: () => Promise<T>): Promise<T>;
   now(): Date;
+  newId(): string;
 }
 
 const Ctx = createContext<Value | null>(null);
@@ -92,6 +94,7 @@ export function AppDataProvider(props: {
           return result;
         },
         now: deps.now,
+        newId: deps.newId,
       },
     [repos, settings, version, deps],
   );
@@ -147,6 +150,7 @@ function useQuery<T>(key: string, initial: T, load: (v: Value) => Promise<T>): T
 const EMPTY: Appointment[] = [];
 const NO_FIRMS: Firm[] = [];
 const NO_WAITING: WaitingItem[] = [];
+const NO_LAST: Record<string, string | null> = {};
 
 /** O günün silinmemiş randevuları; her yazmadan sonra yenilenir. */
 export function useDayAppointments(date: string): Appointment[] {
@@ -188,13 +192,20 @@ export function useWaiting(today: string): WaitingItem[] {
   );
 }
 
+/** Her firmanın son gidişi (yapılmış kayıt ya da dosyadan gelen ipucu); hiç yoksa null. */
+export function useLastVisits(): Record<string, string | null> {
+  return useQuery('last-visits', NO_LAST, async (v) =>
+    Object.fromEntries(lastVisitByFirm(await v.firms.list(), await v.appointments.listWithFirm())),
+  );
+}
+
 /** Firmanın son 12 kaydı, en yeni önce. */
 export function useFirmVisits(firmId: string): Appointment[] {
   return useQuery(`firm-visits:${firmId}`, EMPTY, (v) => v.appointments.listByFirm(firmId, 12));
 }
 
 export function useMutations() {
-  const { appointments, settingsRepo, firms, setSettings, bump, serial, now } = useValue();
+  const { appointments, settingsRepo, firms, setSettings, bump, serial, now, newId } = useValue();
   return useMemo(() => {
     const stamp = () => now().toISOString();
     /** Yazar, ekranları yeniler; dönen geri alma da yazınca yeniler. */
@@ -265,6 +276,10 @@ export function useMutations() {
       async removeFirm(id: string): Promise<Undo> {
         await firms.remove(id);
         return done(undoable(() => firms.restore(id)));
+      },
+      /** Dosyadan okunan firmaları mevcutlarla karşılaştırır; henüz hiçbir şey yazmaz. */
+      async planFirmImport(incoming: ImportedFirm[]): Promise<ImportPlan> {
+        return planImport(await firms.exportAll(), incoming, { newId, now });
       },
       /** Dosyadan alınan firmaları yazar; geri alma eklenenleri siler, güncellenenleri eski haline getirir. */
       async importFirms(plan: ImportPlan): Promise<Undo> {
@@ -354,5 +369,5 @@ export function useMutations() {
         );
       },
     };
-  }, [appointments, settingsRepo, firms, setSettings, bump, serial, now]);
+  }, [appointments, settingsRepo, firms, setSettings, bump, serial, now, newId]);
 }

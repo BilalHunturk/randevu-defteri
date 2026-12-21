@@ -22,6 +22,7 @@ export const tr = {
     'Kasım',
     'Aralık',
   ],
+  monthsShort: ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'],
   /** Pazartesi ile başlar. */
   weekdaysShort: ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'],
   weekdaysLong: ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'],
@@ -119,6 +120,46 @@ export const tr = {
   undoCancelled: 'İptal edildi',
   undoPlanned: 'Durum kaldırıldı',
   undoDeleted: 'Silindi',
+
+  firms: 'Firmalar',
+  firm: 'Firma',
+  newFirm: 'Yeni firma',
+  firmSearch: 'Firma ara',
+  firmName: 'Firma adı',
+  note: 'Not',
+  lastVisit: (date: string) => `son gidiş: ${date}`,
+  neverVisited: 'hiç gidilmedi',
+  monthlyTag: 'aylık',
+  monthly: 'Her ay',
+  monthlyHint: 'Açıksa ay sonunda gelecek aya taslak yazılır.',
+  addToWaiting: 'Bekleyenlere ekle',
+  removeFromWaiting: 'Bekleyenlerden çıkar',
+  deleteFirmConfirm: 'Bu firma silinsin mi? Defterdeki kayıtları yerinde kalır.',
+  recentVisits: 'Son ziyaretler',
+  noVisits: 'Henüz ziyaret yok',
+  noFirms: 'Henüz firma yok',
+  duplicateFirm: 'Bu adla bir firma zaten var',
+  firmNameRequired: 'Firma adı boş olamaz',
+  prepareSection: 'Ayı hazırla',
+  prepareHint: 'Geçen ay gidilen aylık firmalara seçilen ay için taslak yazar.',
+
+  importFromFile: 'Dosyadan al',
+  importTitle: 'Dosyadan firma al',
+  importHint: 'CSV, Excel ya da JSON. Sütunlar: Ad, Telefon, Adres, Not, Son gidiş, Her ay. Yalnızca Ad zorunlu.',
+  importSummary: (total: number, newCount: number, existing: number, bad: number) =>
+    `${total} firma bulundu: ${newCount} yeni, ${existing} mevcut.` + (bad > 0 ? ` ${bad} satır okunamadı` : ''),
+  importBadLine: (line: number, reason: 'noName' | 'badDate' | 'badMonthly') =>
+    `Satır ${line}: ${
+      reason === 'noName' ? 'ad yok' : reason === 'badDate' ? 'son gidiş tarihi okunamadı' : '"Her ay" evet ya da hayır olmalı'
+    }`,
+  importInvalid: 'Bu dosya okunamadı. CSV, Excel ya da JSON olmalı.',
+  importNotUtf8: 'Dosya UTF-8 değil. Excel\'de "CSV UTF-8" olarak kaydedip yeniden deneyin.',
+  importPickAgain: 'Başka dosya seç',
+  importDone: (added: number, updated: number) => `${added} firma eklendi, ${updated} firma güncellendi`,
+  importNothing: 'Dosyadaki firmalar zaten listede',
+
+  offDays: 'Çalışılmayan günler',
+  offDaysHint: 'Hazırlanan taslaklar bu günlere düşmez.',
 
   dbError: 'Randevular açılamadı. Uygulamayı kapatıp yeniden açın.',
 } as const;
