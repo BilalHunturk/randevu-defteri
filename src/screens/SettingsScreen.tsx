@@ -43,7 +43,10 @@ export function SettingsScreen() {
   async function exportBackup() {
     try {
       const now = new Date();
-      await shareBackup(serializeBackup(await repos.appointments.exportAll(), settings, now), now);
+      await shareBackup(
+        serializeBackup(await repos.appointments.exportAll(), await repos.firms.exportAll(), settings, now),
+        now,
+      );
     } catch {
       notify(tr.backupFailed);
     }
@@ -61,11 +64,13 @@ export function SettingsScreen() {
       return;
     }
     const plan = planRestore(await repos.appointments.exportAll(), file.appointments);
-    if (plan.toInsert.length === 0 && plan.toUpdate.length === 0) {
+    const firmPlan = planRestore(await repos.firms.exportAll(), file.firms);
+    const firmChanges = firmPlan.toInsert.length + firmPlan.toUpdate.length;
+    if (plan.toInsert.length === 0 && plan.toUpdate.length === 0 && firmChanges === 0) {
       notify(tr.backupNothing);
       return;
     }
-    confirmAction(tr.backupConfirm(plan.toInsert.length, plan.toUpdate.length), tr.backupImport, () => {
+    confirmAction(tr.backupConfirm(plan.toInsert.length, plan.toUpdate.length, firmChanges), tr.backupImport, () => {
       restore(file).then(
         () => notify(tr.backupDone),
         () => notify(tr.backupFailed),

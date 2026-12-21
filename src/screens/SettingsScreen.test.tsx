@@ -75,7 +75,7 @@ test('yedekten yükle: onayda sayılar görünür, randevular ve ayarlar gelir',
     await appointments.create(draft({ text: 'telefondaki' }));
   });
   const incoming = [ap({ id: 'yedek-1', text: 'Çınar Apt. ilaçlama' }), ap({ id: 'yedek-2', text: 'Niyazi kesim' })];
-  const settings = { workStartMinutes: 480, workEndMinutes: 1260, slotMinutes: 15 as const };
+  const settings = { workStartMinutes: 480, workEndMinutes: 1260, slotMinutes: 15 as const, offDays: [5, 6] };
   picked.mockResolvedValue(serializeBackup(incoming, [], settings, new Date('2026-11-10T10:00:00.000Z')));
 
   await fireEvent.press(screen.getByTestId('backup-import'));
