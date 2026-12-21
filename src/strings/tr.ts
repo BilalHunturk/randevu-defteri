@@ -50,6 +50,7 @@ export const tr = {
   entryPlaceholder: 'İlhan abi, saç sakal',
   conflictWarning: 'Bu saatte başka randevu var',
   untimed: 'Saatsiz',
+  addAsFirm: 'Firmalara ekle',
   addUntimed: 'Saatsiz kayıt ekle',
 
   back: 'Geri',

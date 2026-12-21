@@ -28,6 +28,8 @@ interface Props {
   onCancel(): void;
   /** Saatsiz ile saatli arasında geçiş; verilmezse "Saatsiz" düğmesi görünmez. */
   onToggleUntimed?(): void;
+  /** Verilirse "Firmalara ekle" seçeneği görünür. */
+  addAsFirm?: { selected: boolean; onToggle(): void };
 }
 
 /** İkinci satırda ne ayarlanıyor: hazır süreler, başlangıç saati ya da elle süre. */
@@ -37,7 +39,17 @@ type Mode = 'presets' | 'time' | 'duration';
  * Klavyenin üstünde duran hızlı giriş: saat, tek satır yazı, kaydet.
  * Hiçbir etkileşim klavyeyi kapatmaz ve başka ekrana geçirmez.
  */
-export function EntryBar({ draft, suggestions, conflicts, onChange, onSave, onMore, onCancel, onToggleUntimed }: Props) {
+export function EntryBar({
+  draft,
+  suggestions,
+  conflicts,
+  onChange,
+  onSave,
+  onMore,
+  onCancel,
+  onToggleUntimed,
+  addAsFirm,
+}: Props) {
   const theme = useTheme();
   const [mode, setMode] = useState<Mode>('presets');
   const ready = canSave(draft);
@@ -129,6 +141,14 @@ export function EntryBar({ draft, suggestions, conflicts, onChange, onSave, onMo
       {shownMode === 'presets' ? (
         <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
           <View style={styles.chips}>
+            {addAsFirm ? (
+              <Choice
+                testID="add-as-firm"
+                label={tr.addAsFirm}
+                selected={addAsFirm.selected}
+                onPress={addAsFirm.onToggle}
+              />
+            ) : null}
             {onToggleUntimed ? (
               <Choice testID="untimed-toggle" label={tr.untimed} selected={untimed} onPress={onToggleUntimed} />
             ) : null}

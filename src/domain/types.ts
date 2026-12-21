@@ -47,6 +47,8 @@ export interface Suggestion {
   address: string | null;
   /** Saatsiz kayıttan gelen öneride null: taslağın saati değişmez. */
   durationMinutes: number | null;
+  /** Firmadan ya da firmalı bir kayıttan geliyorsa o firma. */
+  firmId: string | null;
 }
 
 export class ValidationError extends Error {

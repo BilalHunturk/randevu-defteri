@@ -17,10 +17,10 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { buildDayRows, untimedOf } from '@/domain/dayRows';
 import { canSave, defaultStartForAdd, newDraft, setUntimed, stepStart, type EntryDraft } from '@/domain/entryDraft';
 import { findOverlaps } from '@/domain/overlap';
-import { foldText } from '@/domain/textFold';
 import { addDays, fromDateKey, toDateKey, weekOf } from '@/domain/time';
 import type { Appointment, AppointmentStatus, Suggestion } from '@/domain/types';
 import { useDayAppointments, useFirms, useMutations, useRepos, useSettings, useWeekCounts } from '@/state/AppData';
+import { canAddAsFirm, mergeSuggestions } from '@/visits/firmMatch';
 import { tr } from '@/strings/tr';
 import { DatePick } from '@/ui/DatePick';
 import { DayPage } from '@/ui/DayPage';
@@ -57,6 +57,7 @@ export default function DayScreen() {
   const [picking, setPicking] = useState(false);
   const [draftState, setDraft] = useState<EntryDraft | null>(null);
   const [saving, setSaving] = useState(false);
+  const [addAsFirm, setAddAsFirm] = useState(false);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [nowMinutes, setNowMinutes] = useState(minutesOfDay);
   const [focus, setFocus] = useState<{ minutes: number; token: number } | null>(null);
@@ -127,7 +128,7 @@ export default function DayScreen() {
   // Firması olmayan kullanıcının sayfası değişmez.
   const showUntimed = firms.length > 0 || untimed.length > 0;
   const counts = useWeekCounts(weekOf(date));
-  const { create, update, remove, undoRemove } = useMutations();
+  const { createEntry, update, remove, undoRemove } = useMutations();
 
   // Klavye açılınca sayfa küçülür; yazılan randevunun satırı klavyenin arkasında kalmasın.
   const entryStart = draftState?.startMinutes ?? null;
@@ -155,8 +156,8 @@ export default function DayScreen() {
 
   useEffect(() => {
     let alive = true;
-    repos.appointments.suggest(query).then((list) => {
-      if (alive) setSuggestions(list.filter((s) => foldText(s.text) !== foldText(query)));
+    Promise.all([repos.firms.suggest(query), repos.appointments.suggest(query)]).then(([fromFirms, past]) => {
+      if (alive) setSuggestions(mergeSuggestions(fromFirms, past, query));
     });
     return () => {
       alive = false;
@@ -254,6 +255,7 @@ export default function DayScreen() {
         text: draft.text,
         phone: draft.phone ?? '',
         address: draft.address ?? '',
+        firmId: draft.firmId ?? '',
       },
     });
     setDraft(null);
@@ -263,8 +265,9 @@ export default function DayScreen() {
     if (!draft || !canSave(draft) || saving) return;
     setSaving(true);
     try {
-      await create(draft);
+      await createEntry(draft, { addAsFirm: addAsFirm && canAddAsFirm(draft.text, draft.firmId, firms) });
       setDraft(null);
+      setAddAsFirm(false);
     } finally {
       setSaving(false);
     }
@@ -372,6 +375,11 @@ export default function DayScreen() {
               onMore={openFullForm}
               onCancel={() => setDraft(null)}
               onToggleUntimed={() => setDraft((d) => (d ? setUntimed(d, d.startMinutes !== null, settings) : d))}
+              addAsFirm={
+                canAddAsFirm(draft.text, draft.firmId, firms)
+                  ? { selected: addAsFirm, onToggle: () => setAddAsFirm((v) => !v) }
+                  : undefined
+              }
             />
           </View>
         ) : null}

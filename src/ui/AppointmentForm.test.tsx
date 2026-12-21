@@ -214,3 +214,14 @@ test('Saatsiz seçeneği: saatsiz kayıtta saat ve süre satırları gizlenir, d
   await fireEvent.press(screen.getByTestId('untimed-toggle'));
   expect(onToggleUntimed).toHaveBeenCalledTimes(1);
 });
+
+test('Firmalara ekle satırı yalnızca istenince görünür ve dokununca bildirir', async () => {
+  const { h } = setup();
+  const onToggle = jest.fn();
+  const view = await render(<AppointmentForm value={value} isNew conflicts={[]} {...h} />);
+  expect(screen.queryByTestId('add-as-firm')).toBeNull();
+  await view.rerender(<AppointmentForm value={value} isNew conflicts={[]} {...h} addAsFirm={{ selected: true, onToggle }} />);
+  expect(screen.getByTestId('add-as-firm')).toBeSelected();
+  await fireEvent.press(screen.getByTestId('add-as-firm'));
+  expect(onToggle).toHaveBeenCalledTimes(1);
+});

@@ -9,6 +9,7 @@ import { createSettingsRepo, type SettingsRepo } from '@/data/settingsRepo';
 import { planRestore, type BackupFile } from '@/domain/backup';
 import type { EntryDraft } from '@/domain/entryDraft';
 import type { Appointment, Settings } from '@/domain/types';
+import { canAddAsFirm, findFirmByName } from '@/visits/firmMatch';
 import type { ImportPlan } from '@/visits/importRows';
 import { planMonth } from '@/visits/prepare';
 import type { Firm, WaitingItem } from '@/visits/types';
@@ -209,6 +210,23 @@ export function useMutations() {
     return {
       async create(d: EntryDraft): Promise<Appointment> {
         return done(await appointments.create(d));
+      },
+      /**
+       * Girişten kayıt: "Firmalara ekle" seçiliyse önce firma açılır; firmasız taslak aynı adlı
+       * bir firmaya kendiliğinden bağlanır.
+       */
+      async createEntry(d: EntryDraft, opts: { addAsFirm: boolean }): Promise<Appointment> {
+        let firmId = d.firmId;
+        if (firmId === null) {
+          const list = await firms.list();
+          if (opts.addAsFirm && canAddAsFirm(d.text, null, list)) {
+            const f = await firms.create({ name: d.text, phone: d.phone, address: d.address, note: null, monthly: true });
+            firmId = f.id;
+          } else {
+            firmId = findFirmByName(list, d.text)?.id ?? null;
+          }
+        }
+        return done(await appointments.create({ ...d, firmId }));
       },
       async update(id: string, patch: AppointmentPatch): Promise<Appointment> {
         return done(await appointments.update(id, patch));

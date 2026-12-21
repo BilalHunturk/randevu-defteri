@@ -210,3 +210,17 @@ test('yedekten yükleme firmaları da birleştirir', async () => {
   await act(() => api.m.restore(backup));
   expect((await api.repos.firms.list()).map((x) => x.name)).toEqual(['Firma A', 'Firma Y']);
 });
+
+test('createEntry: Firmalara ekle seçiliyse firma açılır ve kayıt ona bağlanır; aynı adlı firmaya kendiliğinden bağlanır', async () => {
+  const f = await renderGrab();
+  const base = { ...newDraft('2026-12-22', 600, DEFAULT_SETTINGS) };
+  let made = await act(() => api.m.createEntry({ ...base, text: 'Yeni Firma', phone: '0532' }, { addAsFirm: true }));
+  const created = (await api.repos.firms.list()).find((x) => x.name === 'Yeni Firma')!;
+  expect(created).toMatchObject({ phone: '0532', monthly: true });
+  expect(made.firmId).toBe(created.id);
+  made = await act(() => api.m.createEntry({ ...base, text: 'firma a' }, { addAsFirm: false }));
+  expect(made.firmId).toBe(f.id);
+  made = await act(() => api.m.createEntry({ ...base, text: 'İlhan abi' }, { addAsFirm: false }));
+  expect(made.firmId).toBeNull();
+  expect(await api.repos.firms.list()).toHaveLength(2);
+});

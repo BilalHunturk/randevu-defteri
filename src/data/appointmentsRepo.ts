@@ -320,7 +320,13 @@ export function createAppointmentsRepo(
         const key = foldText(r.text);
         if (seen.has(key)) continue;
         seen.add(key);
-        out.push({ text: r.text, phone: r.phone, address: r.address, durationMinutes: r.duration_minutes });
+        out.push({
+          text: r.text,
+          phone: r.phone,
+          address: r.address,
+          durationMinutes: r.duration_minutes,
+          firmId: r.firm_id,
+        });
         if (out.length === limit) break;
       }
       return out;

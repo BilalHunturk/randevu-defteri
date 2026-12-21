@@ -31,6 +31,8 @@ interface Props {
   onOpenUrl(url: string): void;
   /** Saatsiz ile saatli arasında geçiş. */
   onToggleUntimed?(): void;
+  /** Verilirse "Firmalara ekle" satırı görünür. */
+  addAsFirm?: { selected: boolean; onToggle(): void };
 }
 
 const STATUS_BUTTONS: { status: AppointmentStatus; label: string }[] = [
@@ -173,6 +175,21 @@ export function AppointmentForm(props: Props) {
                 {`${tr.conflictWarning}: ${formatMinutes(firstConflict.startMinutes ?? 0)} ${firstConflict.text}`}
               </Text>
             </View>
+          ) : null}
+          {props.addAsFirm ? (
+            <Pressable
+              testID="add-as-firm"
+              accessibilityRole="button"
+              accessibilityState={{ selected: props.addAsFirm.selected }}
+              style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.surface }]}
+              onPress={props.addAsFirm.onToggle}>
+              <Ionicons
+                name={props.addAsFirm.selected ? 'checkbox' : 'square-outline'}
+                size={22}
+                color={props.addAsFirm.selected ? theme.accent : theme.textMuted}
+              />
+              <Text style={[styles.rowText, { color: theme.text }]}>{tr.addAsFirm}</Text>
+            </Pressable>
           ) : null}
         </View>
 

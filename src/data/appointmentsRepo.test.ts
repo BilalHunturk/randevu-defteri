@@ -112,7 +112,7 @@ test('öneri en yeni kaydın telefonunu ve süresini getirir, aynı yazıyı tek
   clock.advance(60_000);
   await repo.create(draft({ text: 'selin hanım boya', durationMinutes: 120, phone: '0532 123 45 67' }));
   expect(await repo.suggest('sel')).toEqual([
-    { text: 'selin hanım boya', phone: '0532 123 45 67', address: null, durationMinutes: 120 },
+    { text: 'selin hanım boya', phone: '0532 123 45 67', address: null, durationMinutes: 120, firmId: null },
   ]);
   expect(await repo.suggest('s')).toEqual([]);
 });

@@ -57,7 +57,7 @@ export function stepDuration(d: EntryDraft, delta: number): EntryDraft {
 
 /** Önerinin yazısını, telefonunu, adresini ve süresini taslağa alır. */
 export function applySuggestion(d: EntryDraft, s: Suggestion): EntryDraft {
-  const next = { ...d, text: s.text, phone: s.phone, address: s.address };
+  const next = { ...d, text: s.text, phone: s.phone, address: s.address, firmId: s.firmId };
   return s.durationMinutes === null ? next : setDuration(next, s.durationMinutes);
 }
 

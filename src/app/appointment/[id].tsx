@@ -8,7 +8,8 @@ import { newDraft, setDuration, setUntimed, type EntryDraft } from '@/domain/ent
 import { findOverlaps } from '@/domain/overlap';
 import { toDateKey } from '@/domain/time';
 import type { Appointment } from '@/domain/types';
-import { useDataVersion, useDayAppointments, useMutations, useRepos, useSettings } from '@/state/AppData';
+import { useDataVersion, useDayAppointments, useFirms, useMutations, useRepos, useSettings } from '@/state/AppData';
+import { canAddAsFirm } from '@/visits/firmMatch';
 import { tr } from '@/strings/tr';
 import { AppointmentForm } from '@/ui/AppointmentForm';
 import { DatePick } from '@/ui/DatePick';
@@ -23,6 +24,7 @@ type Params = {
   text?: string;
   phone?: string;
   address?: string;
+  firmId?: string;
 };
 
 function goBack() {
@@ -49,7 +51,7 @@ export default function AppointmentScreen() {
 
 function NewAppointment({ params }: { params: Params }) {
   const settings = useSettings();
-  const { create } = useMutations();
+  const { createEntry } = useMutations();
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<EntryDraft>(() => {
@@ -67,15 +69,18 @@ function NewAppointment({ params }: { params: Params }) {
       text: params.text ?? '',
       phone: params.phone || null,
       address: params.address || null,
+      firmId: params.firmId || null,
     };
   });
+  const firms = useFirms();
+  const [addAsFirm, setAddAsFirm] = useState(false);
   const sameDay = useDayAppointments(draft.date);
 
   async function save() {
     if (saving || draft.text.trim() === '') return;
     setSaving(true);
     try {
-      await create(draft);
+      await createEntry(draft, { addAsFirm: addAsFirm && canAddAsFirm(draft.text, draft.firmId, firms) });
       goBack();
     } finally {
       setSaving(false);
@@ -95,6 +100,11 @@ function NewAppointment({ params }: { params: Params }) {
         onPickDate={() => setPicking(true)}
         onOpenUrl={openUrl}
         onToggleUntimed={() => setDraft((d) => setUntimed(d, d.startMinutes !== null, settings))}
+        addAsFirm={
+          canAddAsFirm(draft.text, draft.firmId, firms)
+            ? { selected: addAsFirm, onToggle: () => setAddAsFirm((v) => !v) }
+            : undefined
+        }
       />
       {picking ? (
         <DatePick
