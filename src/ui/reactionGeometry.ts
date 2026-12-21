@@ -42,3 +42,24 @@ export function hoveredIndex(g: BarGeometry, x: number, y: number, count: number
   if (x < g.left || x >= g.left + g.width) return null;
   return Math.floor(((x - g.left) / g.width) * count);
 }
+
+/**
+ * Çubuk açıkken parmak hafta şeridine çıktı mı? Çubuğun payı içindeki parmak
+ * seçim yapıyordur; yalnızca payın dışına çıkıp şeridin alt kenarını geçen
+ * parmak kartı sürüklemeye başlar. Çubuk parmağın altına açıldığında, kartla
+ * şerit arasındaki boşlukta oynayan parmak da tetiklemez.
+ */
+export function leavesBarTowardStrip(g: BarGeometry, stripBottom: number, x: number, y: number): boolean {
+  void x;
+  if (y >= g.top - TOLERANCE && y <= g.top + g.height + TOLERANCE) return false;
+  return y < stripBottom;
+}
+
+/**
+ * Firma kartının çubuğu: hafta şeridinin üstüne açılmaz, yoksa şeride
+ * sürüklenen parmak çubukta bir seçeneğe denk gelirdi. Şeridin altında yer
+ * yoksa parmağın altında açılır.
+ */
+export function placeFirmBar(fingerY: number, screenHeight: number, topInset: number, stripBottom: number | null): number {
+  return placeBar(fingerY, screenHeight, Math.max(topInset, stripBottom ?? 0));
+}

@@ -35,7 +35,15 @@ import { DatePick } from '@/ui/DatePick';
 import { DayPage, type DayPageHandle } from '@/ui/DayPage';
 import { autoScrollDelta, dropTargetAt, type Rect } from '@/ui/dropTarget';
 import { ReactionBar } from '@/ui/ReactionBar';
-import { barGeometry, hoveredIndex, placeBar, reactionsFor, type Reaction } from '@/ui/reactionGeometry';
+import {
+  barGeometry,
+  hoveredIndex,
+  leavesBarTowardStrip,
+  placeBar,
+  placeFirmBar,
+  reactionsFor,
+  type Reaction,
+} from '@/ui/reactionGeometry';
 import { EntryBar } from '@/ui/EntryBar';
 import { sizes, useTheme } from '@/ui/theme';
 import { monthOf, nextWorkDay, weekdayIndex } from '@/visits/calendar';
@@ -94,7 +102,14 @@ export default function DayScreen() {
   const overlayRef = useRef<ComponentRef<typeof View>>(null);
   // Bekleyenler paneli ve oradan bir firmayı sürükleyip güne ya da saate bırakmak.
   const [waitingOpen, setWaitingOpen] = useState(false);
-  const [drag, setDrag] = useState<{ firm: Firm; x: number; y: number } | null>(null);
+  // Sürüklenen şey: bekleyenlerden bir firma ya da çubuğu açılmış bir firma kartı.
+  const [drag, setDrag] = useState<
+    ({ firm: Firm; card?: undefined } | { firm?: undefined; card: Appointment }) & { x: number; y: number } | null
+  >(null);
+  // Çubuk açıldığında ölçülen hafta şeridinin günleri; kart sürüklemesi buna bakar.
+  const menuDays = useRef<{ date: string; rect: Rect }[] | null>(null);
+  // Hafta şeridinin alt kenarı (sayfa koordinatı); firma kartının çubuğu bunun üstüne açılmaz.
+  const stripBottom = useRef<number | null>(null);
   const [dragOverlayY, setDragOverlayY] = useState(0);
   const dragOverlayRef = useRef<ComponentRef<typeof View>>(null);
   const dragZones = useRef<{ page: Rect; days: { date: string; rect: Rect }[] } | null>(null);
@@ -232,14 +247,22 @@ export default function DayScreen() {
 
   const menuAppointment = menuId ? (appointments.find((a) => a.id === menuId) ?? null) : null;
   // Silinmiş firmanın kaydı düz randevu gibi davranır.
-  const menuReactions = reactionsFor(
-    menuAppointment?.firmId != null && firms.some((f) => f.id === menuAppointment.firmId),
-  );
+  const isFirmCard = menuAppointment?.firmId != null && firms.some((f) => f.id === menuAppointment.firmId);
+  const menuReactions = reactionsFor(isFirmCard);
 
   function openMenu(id: string, pageY: number) {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setHovered(null);
-    setMenu({ id, top: placeBar(pageY, window.height, insets.top), dragging: true });
+    const a = appointments.find((x) => x.id === id);
+    const firmCard = a?.firmId != null && firms.some((f) => f.id === a.firmId);
+    const top = firmCard
+      ? placeFirmBar(pageY, window.height, insets.top, stripBottom.current)
+      : placeBar(pageY, window.height, insets.top);
+    setMenu({ id, top, dragging: true });
+    menuDays.current = null;
+    void stripRef.current?.measureDays().then((days) => {
+      menuDays.current = days;
+    });
   }
 
   function closeMenu() {
@@ -297,6 +320,16 @@ export default function DayScreen() {
     });
   }
 
+  /** Çubuk açıkken parmak hafta şeridine çıkınca: çubuk kapanır, kart parmağı izler. */
+  function startCardDrag(card: Appointment, days: { date: string; rect: Rect }[], x: number, y: number) {
+    closeMenu();
+    void Haptics.selectionAsync().catch(() => {});
+    lastFinger.current = null;
+    // Kart yalnızca günlere bırakılır: sayfa alanı boş verilir, sayfa kendiliğinden kaymaz.
+    dragZones.current = { page: { x: 0, y: 0, width: 0, height: 0 }, days };
+    setDrag({ card, x, y });
+  }
+
   async function finishDrag(x: number, y: number) {
     const current = drag;
     const zones = dragZones.current;
@@ -304,6 +337,12 @@ export default function DayScreen() {
     setWaitingOpen(false);
     dragZones.current = null;
     lastFinger.current = null;
+    if (current?.card) {
+      // Kart yalnızca hafta şeridindeki bir güne bırakılır; saati korunur.
+      const target = zones ? dropTargetAt({ days: zones.days, untimed: null, rows: [] }, x, y) : null;
+      if (target?.date) await moveTo(current.card, target.date);
+      return;
+    }
     if (!current || !zones || !pageRef.current) return;
     const target = dropTargetAt({ days: zones.days, ...pageRef.current.zonesIn(zones.page) }, x, y);
     if (!target) return;
@@ -319,7 +358,13 @@ export default function DayScreen() {
       return;
     }
     if (!menu?.dragging) return;
-    const index = hoveredIndex(barGeometry(window.width, menu.top), pageX, pageY, menuReactions.length);
+    const bar = barGeometry(window.width, menu.top);
+    const days = menuDays.current;
+    if (isFirmCard && menuAppointment && days && days.length > 0) {
+      const stripBottom = Math.max(...days.map((d) => d.rect.y + d.rect.height));
+      if (leavesBarTowardStrip(bar, stripBottom, pageX, pageY)) return startCardDrag(menuAppointment, days, pageX, pageY);
+    }
+    const index = hoveredIndex(bar, pageX, pageY, menuReactions.length);
     if (index === hovered) return;
     setHovered(index);
     if (index !== null) void Haptics.selectionAsync().catch(() => {});
@@ -463,7 +508,15 @@ export default function DayScreen() {
           onShiftWeek={(delta) => setDate((d) => addDays(d, delta * 7))}
           onPickDate={() => setPicking(true)}
         />
-        <View {...swipe} style={styles.screen}>
+        <View
+          {...swipe}
+          style={styles.screen}
+          // Şeridin yüksekliği değişince (ay düğmesi) sayfa da yer değiştirir; şeridin alt kenarı yeniden ölçülür.
+          onLayout={() =>
+            void stripRef.current?.measureDays().then((days) => {
+              if (days.length > 0) stripBottom.current = Math.max(...days.map((d) => d.rect.y + d.rect.height));
+            })
+          }>
           <DayPage
             handle={pageRef}
             rows={rows}
@@ -558,7 +611,7 @@ export default function DayScreen() {
               { left: drag.x - 80, top: drag.y - dragOverlayY - 56, backgroundColor: theme.card, borderColor: theme.accent },
             ]}>
             <Text numberOfLines={1} style={[styles.ghostText, { color: theme.text }]}>
-              {drag.firm.name}
+              {drag.card ? drag.card.text : drag.firm.name}
             </Text>
           </View>
         </View>

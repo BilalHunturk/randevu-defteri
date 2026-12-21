@@ -1,4 +1,4 @@
-import { BAR_HEIGHT, barGeometry, hoveredIndex, placeBar, reactionsFor, REACTIONS } from './reactionGeometry';
+import { BAR_HEIGHT, barGeometry, hoveredIndex, leavesBarTowardStrip, placeBar, placeFirmBar, reactionsFor, REACTIONS } from './reactionGeometry';
 
 const SCREEN = { width: 400, height: 800 };
 
@@ -56,4 +56,39 @@ test('beş seçenekte parmağın altındaki seçenek doğru bulunur', () => {
   expect(hoveredIndex(g, g.left + step * 2.5, y, 5)).toBe(2);
   expect(hoveredIndex(g, g.left + step * 4.5, y, 5)).toBe(4);
   expect(hoveredIndex(g, g.left + g.width - 1, y, 5)).toBe(4);
+});
+
+describe('kartı hafta şeridine sürükleme', () => {
+  const STRIP_BOTTOM = 200;
+
+  test('çubuğun üstünde kalan parmak şeride gitmiş sayılmaz', () => {
+    const g = barGeometry(SCREEN.width, 300);
+    expect(leavesBarTowardStrip(g, STRIP_BOTTOM, 200, g.top + 10)).toBe(false);
+    expect(leavesBarTowardStrip(g, STRIP_BOTTOM, 200, g.top - 20)).toBe(false);
+    expect(leavesBarTowardStrip(g, STRIP_BOTTOM, 200, 250)).toBe(false);
+  });
+
+  test('şeridin içine giren parmak sayılır', () => {
+    const g = barGeometry(SCREEN.width, 300);
+    expect(leavesBarTowardStrip(g, STRIP_BOTTOM, 200, 150)).toBe(true);
+  });
+
+  test('çubuk parmağın altına açıldığında da yanlış tetiklenmez', () => {
+    const finger = 230;
+    const g = barGeometry(SCREEN.width, placeBar(finger, SCREEN.height, 300));
+    expect(g.top).toBeGreaterThan(finger);
+    expect(leavesBarTowardStrip(g, STRIP_BOTTOM, 200, finger)).toBe(false);
+    expect(leavesBarTowardStrip(g, STRIP_BOTTOM, 200, 205)).toBe(false);
+  });
+});
+
+test('firma kartının çubuğu hafta şeridinin üstüne açılmaz; şeride sürükleme çubuğa takılmaz', () => {
+  const stripBottom = 235;
+  const finger = 326;
+  const top = placeFirmBar(finger, SCREEN.height, 24, stripBottom);
+  expect(top).toBeGreaterThanOrEqual(stripBottom);
+  const g = barGeometry(SCREEN.width, top);
+  expect(leavesBarTowardStrip(g, stripBottom, 200, 205)).toBe(true);
+  // Yer varsa çubuk yine parmağın üstünde açılır.
+  expect(placeFirmBar(600, SCREEN.height, 24, stripBottom)).toBe(placeBar(600, SCREEN.height, 24));
 });
