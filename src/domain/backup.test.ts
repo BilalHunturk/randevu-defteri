@@ -34,7 +34,7 @@ test.each([
   ['bozuk tarih', JSON.stringify({ ...valid, appointments: [{ ...ap(), date: '10.11.2026' }] })],
   ['gün dışına taşan saat', JSON.stringify({ ...valid, appointments: [{ ...ap(), startMinutes: 1430, durationMinutes: 60 }] })],
   ['randevular liste değil', JSON.stringify({ ...valid, appointments: 'yok' })],
-  ['geçersiz ayarlar', JSON.stringify({ ...valid, settings: { workStartMinutes: 600, workEndMinutes: 500, slotMinutes: 30 } })],
+  ['geçersiz ayarlar', JSON.stringify({ ...valid, settings: { workStartMinutes: 600, workEndMinutes: 500, slotMinutes: 30, offDays: [6] } })],
 ])('geçersiz yedek reddedilir: %s', (_ad, json) => {
   expect(() => parseBackup(json)).toThrow(BackupError);
 });

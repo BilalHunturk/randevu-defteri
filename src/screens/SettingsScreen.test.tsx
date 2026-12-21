@@ -44,12 +44,12 @@ test('çalışma saatleri 30 dakikalık adımlarla değişir ve kaydedilir', asy
   await fireEvent.press(screen.getByTestId('work-end-plus'));
   expect(await screen.findByLabelText('Çalışma başlangıcı: 08:30')).toBeTruthy();
   expect(await screen.findByLabelText('Çalışma bitişi: 19:30')).toBeTruthy();
-  expect(await repos.settings.get()).toEqual({ workStartMinutes: 510, workEndMinutes: 1170, slotMinutes: 30 });
+  expect(await repos.settings.get()).toEqual({ workStartMinutes: 510, workEndMinutes: 1170, slotMinutes: 30, offDays: [6] });
 });
 
 test('bitişi başlangıca eşitleyen değişiklik kaydedilmez ve uyarı gösterilir', async () => {
   const repos = await open(async ({ settings }) => {
-    await settings.save({ workStartMinutes: 540, workEndMinutes: 570, slotMinutes: 30 });
+    await settings.save({ workStartMinutes: 540, workEndMinutes: 570, slotMinutes: 30, offDays: [6] });
   });
   await fireEvent.press(screen.getByTestId('work-end-minus'));
   expect(await screen.findByText('Bitiş saati başlangıçtan sonra olmalı')).toBeTruthy();
@@ -111,7 +111,7 @@ test('yedekteki her şey zaten telefondaysa hiçbir şey yazılmaz', async () =>
   });
   const same = await repos.appointments.exportAll();
   picked.mockResolvedValue(
-    serializeBackup(same, { workStartMinutes: 480, workEndMinutes: 1260, slotMinutes: 15 }, new Date()),
+    serializeBackup(same, { workStartMinutes: 480, workEndMinutes: 1260, slotMinutes: 15, offDays: [6] }, new Date()),
   );
   await fireEvent.press(screen.getByTestId('backup-import'));
   await waitFor(() => expect(notify).toHaveBeenCalledWith('Yedekteki her şey zaten telefonda'));

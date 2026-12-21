@@ -14,7 +14,7 @@ const backup: BackupFile = {
   format: 'randevu-defteri',
   version: 1,
   exportedAt: '2026-11-10T10:00:00.000Z',
-  settings: { workStartMinutes: 480, workEndMinutes: 1260, slotMinutes: 15 },
+  settings: { workStartMinutes: 480, workEndMinutes: 1260, slotMinutes: 15, offDays: [6] },
   appointments: [ap({ id: 'yedekten', text: 'Çınar Apt. ilaçlama', date: DATE })],
 };
 

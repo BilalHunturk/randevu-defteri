@@ -30,19 +30,23 @@ export interface Settings {
   workStartMinutes: number;
   workEndMinutes: number;
   slotMinutes: 15 | 30 | 60;
+  /** Çalışılmayan günler; 0 = Pazartesi … 6 = Pazar. */
+  offDays: number[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   workStartMinutes: 540,
   workEndMinutes: 1140,
   slotMinutes: 30,
+  offDays: [6],
 };
 
 export interface Suggestion {
   text: string;
   phone: string | null;
   address: string | null;
-  durationMinutes: number;
+  /** Saatsiz kayıttan gelen öneride null: taslağın saati değişmez. */
+  durationMinutes: number | null;
 }
 
 export class ValidationError extends Error {

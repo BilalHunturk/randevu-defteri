@@ -4,6 +4,7 @@ import {
   defaultStartForAdd,
   newDraft,
   setDuration,
+  setUntimed,
   stepDuration,
   stepStart,
 } from './entryDraft';
@@ -47,4 +48,14 @@ test('ekle düğmesinin varsayılan saati', () => {
   expect(defaultStartForAdd('2026-11-10', new Date(2026, 10, 10, 14, 10), s)).toBe(870); // 14:30
   expect(defaultStartForAdd('2026-11-12', new Date(2026, 10, 10, 14, 10), s)).toBe(540);
   expect(defaultStartForAdd('2026-11-10', new Date(2026, 10, 10, 23, 58), s)).toBe(1435);
+});
+
+test('setUntimed saatsize geçer ve ayardaki saatle geri döner', () => {
+  const d = { ...newDraft('2026-11-10', 990, s), text: 'Firma A' };
+  const u = setUntimed(d, true, s);
+  expect(u).toMatchObject({ startMinutes: null, durationMinutes: null, text: 'Firma A' });
+  expect(stepStart(u, 5)).toBe(u);
+  expect(stepDuration(u, 5)).toBe(u);
+  expect(setUntimed(u, false, s)).toMatchObject({ startMinutes: s.workStartMinutes, durationMinutes: s.slotMinutes });
+  expect(newDraft('2026-11-10', 990, s).firmId).toBeNull();
 });

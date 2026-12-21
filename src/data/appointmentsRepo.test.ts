@@ -135,3 +135,71 @@ test('migrate iki kez çağrılınca veriyi bozmaz', async () => {
   await migrate(db);
   expect(await repo.listByDate('2026-11-10')).toHaveLength(1);
 });
+
+test('saatsiz kayıt: başlangıç ve süre birlikte null kalır, gün listesinde önce gelir', async () => {
+  const { repo } = await setup();
+  await repo.create(draft({ text: 'Saatli', startMinutes: 540 }));
+  const u = await repo.create(draft({ text: 'Saatsiz', startMinutes: null, durationMinutes: 30 }));
+  expect(u).toMatchObject({ startMinutes: null, durationMinutes: null, isDraft: false, firmId: null });
+  expect((await repo.listByDate('2026-11-10')).map((x) => x.text)).toEqual(['Saatsiz', 'Saatli']);
+  const timed = await repo.update(u.id, { startMinutes: 600, durationMinutes: 45 });
+  expect(timed).toMatchObject({ startMinutes: 600, durationMinutes: 45 });
+});
+
+test('createMany taslakları tek işlemde yazar, draftIdsInMonth bulur, setDraft kaldırır', async () => {
+  const { repo } = await setup();
+  const made = await repo.createMany(
+    [
+      draft({ text: 'Firma A', date: '2027-01-12', startMinutes: null, durationMinutes: null, firmId: 'f1' }),
+      draft({ text: 'Firma B', date: '2027-01-30', startMinutes: null, durationMinutes: null, firmId: 'f2' }),
+    ],
+    { isDraft: true },
+  );
+  expect(made.map((a) => [a.firmId, a.isDraft])).toEqual([
+    ['f1', true],
+    ['f2', true],
+  ]);
+  await repo.create(draft({ date: '2027-02-01', text: 'Şubat' }));
+  expect((await repo.draftIdsInMonth('2027-01')).sort()).toEqual(made.map((a) => a.id).sort());
+  await repo.setDraft([made[0].id], false);
+  expect(await repo.draftIdsInMonth('2027-01')).toEqual([made[1].id]);
+  await repo.removeMany([made[1].id]);
+  expect(await repo.draftIdsInMonth('2027-01')).toEqual([]);
+  expect(await repo.get(made[1].id)).toBeNull();
+});
+
+test('taslakta tarih ya da durum değişince taslak işareti kalkar; yalnızca telefon değişince kalmaz', async () => {
+  const { repo } = await setup();
+  const [a, b] = await repo.createMany([draft({ text: 'A', firmId: 'f1' }), draft({ text: 'B', firmId: 'f2' })], {
+    isDraft: true,
+  });
+  expect((await repo.update(a.id, { phone: '0555' })).isDraft).toBe(true);
+  expect((await repo.update(a.id, { date: '2026-11-11' })).isDraft).toBe(false);
+  expect((await repo.update(b.id, { status: 'done' })).isDraft).toBe(false);
+  expect((await repo.update(b.id, { isDraft: true, status: 'planned' })).isDraft).toBe(true);
+});
+
+test('countsByDate saatsizleri sayar; draftCountsByDate yalnızca taslakları, iptal ve silinen hariç', async () => {
+  const { repo } = await setup();
+  await repo.create(draft({ text: 'Saatsiz', startMinutes: null }));
+  const [d1, d2] = await repo.createMany([draft({ text: 'T1' }), draft({ text: 'T2' }), draft({ text: 'T3' })], {
+    isDraft: true,
+  });
+  await repo.update(d1.id, { status: 'cancelled', isDraft: true });
+  await repo.remove(d2.id);
+  expect(await repo.countsByDate(['2026-11-10'])).toEqual({ '2026-11-10': 2 });
+  expect(await repo.draftCountsByDate(['2026-11-10', '2026-11-11'])).toEqual({ '2026-11-10': 1, '2026-11-11': 0 });
+});
+
+test('listWithFirm yalnızca firmalı ve silinmemiş kayıtları verir; listByFirm tarih azalan ve sınırlı', async () => {
+  const { repo } = await setup();
+  await repo.create(draft({ text: 'Düz' }));
+  const a = await repo.create(draft({ text: 'A1', firmId: 'f1', date: '2026-10-01' }));
+  await repo.create(draft({ text: 'A2', firmId: 'f1', date: '2026-12-01' }));
+  await repo.create(draft({ text: 'A3', firmId: 'f1', date: '2026-11-01' }));
+  const gone = await repo.create(draft({ text: 'B', firmId: 'f2' }));
+  await repo.remove(gone.id);
+  expect((await repo.listWithFirm()).map((x) => x.text).sort()).toEqual(['A1', 'A2', 'A3']);
+  expect((await repo.listByFirm('f1', 2)).map((x) => x.text)).toEqual(['A2', 'A3']);
+  expect(a.firmId).toBe('f1');
+});
