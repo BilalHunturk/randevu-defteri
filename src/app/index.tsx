@@ -27,11 +27,13 @@ import {
   useRepos,
   useSettings,
   useWeekCounts,
+  useWaiting,
   useWeekDraftCounts,
 } from '@/state/AppData';
 import { tr } from '@/strings/tr';
 import { DatePick } from '@/ui/DatePick';
-import { DayPage } from '@/ui/DayPage';
+import { DayPage, type DayPageHandle } from '@/ui/DayPage';
+import { autoScrollDelta, dropTargetAt, type Rect } from '@/ui/dropTarget';
 import { ReactionBar } from '@/ui/ReactionBar';
 import { barGeometry, hoveredIndex, placeBar, reactionsFor, type Reaction } from '@/ui/reactionGeometry';
 import { EntryBar } from '@/ui/EntryBar';
@@ -39,10 +41,12 @@ import { sizes, useTheme } from '@/ui/theme';
 import { monthOf, nextWorkDay, weekdayIndex } from '@/visits/calendar';
 import { canAddAsFirm, mergeSuggestions } from '@/visits/firmMatch';
 import { monthAction } from '@/visits/monthAction';
+import type { Firm } from '@/visits/types';
 import { UndoBar } from '@/ui/UndoBar';
 import { useHorizontalSwipe } from '@/ui/useHorizontalSwipe';
 import { useKeyboardVisible } from '@/ui/useKeyboardVisible';
-import { WeekStrip } from '@/ui/WeekStrip';
+import { WaitingPanel } from '@/ui/WaitingPanel';
+import { WeekStrip, type WeekStripHandle } from '@/ui/WeekStrip';
 
 const UNDO_MS = 5000;
 
@@ -88,6 +92,15 @@ export default function DayScreen() {
   const [overlayY, setOverlayY] = useState(0);
   const menuId = menu?.id ?? null;
   const overlayRef = useRef<ComponentRef<typeof View>>(null);
+  // Bekleyenler paneli ve oradan bir firmayı sürükleyip güne ya da saate bırakmak.
+  const [waitingOpen, setWaitingOpen] = useState(false);
+  const [drag, setDrag] = useState<{ firm: Firm; x: number; y: number } | null>(null);
+  const [dragOverlayY, setDragOverlayY] = useState(0);
+  const dragOverlayRef = useRef<ComponentRef<typeof View>>(null);
+  const dragZones = useRef<{ page: Rect; days: { date: string; rect: Rect }[] } | null>(null);
+  const lastFinger = useRef<{ x: number; y: number } | null>(null);
+  const pageRef = useRef<DayPageHandle>(null);
+  const stripRef = useRef<WeekStripHandle>(null);
   // run: null ise çubuk yalnızca bilgi verir.
   const [undo, setUndo] = useState<{ message: string; run: (() => Promise<unknown>) | null } | null>(null);
 
@@ -143,13 +156,15 @@ export default function DayScreen() {
   const repos = useRepos();
   const appointments = useDayAppointments(date);
   const firms = useFirms();
+  const waiting = useWaiting(today);
+  const dragging = drag !== null;
   const untimed = untimedOf(appointments);
   // Firması olmayan kullanıcının sayfası değişmez.
   const showUntimed = firms.length > 0 || untimed.length > 0;
   const counts = useWeekCounts(weekOf(date));
   const draftCounts = useWeekDraftCounts(weekOf(date));
   const draftsInMonth = useDraftCount(monthOf(date));
-  const { createEntry, update, remove, undoRemove, sendToWaiting, prepareMonth, confirmMonth } = useMutations();
+  const { createEntry, update, remove, undoRemove, sendToWaiting, prepareMonth, confirmMonth, dropFirm } = useMutations();
   const action = monthAction({
     today,
     selected: date,
@@ -164,7 +179,20 @@ export default function DayScreen() {
     const timer = setTimeout(() => focusOn(entryStart), 80);
     return () => clearTimeout(timer);
   }, [keyboardVisible, entryStart, focusOn]);
-  const swipe = useHorizontalSwipe((direction) => setDate((d) => addDays(d, direction)), menu === null);
+  const swipe = useHorizontalSwipe((direction) => setDate((d) => addDays(d, direction)), menu === null && !dragging);
+
+  // Sürüklerken parmak sayfanın üst ya da alt kenarında durursa sayfa kendiliğinden kayar.
+  useEffect(() => {
+    if (!dragging) return;
+    const timer = setInterval(() => {
+      const zones = dragZones.current;
+      const finger = lastFinger.current;
+      if (!zones || !finger) return;
+      const dy = autoScrollDelta(finger.y, zones.page);
+      if (dy !== 0) pageRef.current?.scrollBy(dy);
+    }, 32);
+    return () => clearInterval(timer);
+  }, [dragging]);
 
   // Android'in geri tuşu çubuğu kapatır.
   const menuOpen = menu !== null;
@@ -257,8 +285,39 @@ export default function DayScreen() {
     setUndo({ message: tr.undoWaiting, run: undoIt });
   }
 
+  /** Bekleyenlerdeki bir firmaya basılı tutulunca: firma parmakla birlikte sürüklenir. */
+  function startDrag(firm: Firm, x: number, y: number) {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    lastFinger.current = { x, y };
+    setDrag({ firm, x, y });
+    dragZones.current = null;
+    // Yerler sürükleme başlarken bir kez ölçülür; saat satırları kaydırmaya göre bırakırken hesaplanır.
+    void Promise.all([pageRef.current?.measurePage(), stripRef.current?.measureDays()]).then(([page, days]) => {
+      if (page) dragZones.current = { page, days: days ?? [] };
+    });
+  }
+
+  async function finishDrag(x: number, y: number) {
+    const current = drag;
+    const zones = dragZones.current;
+    setDrag(null);
+    setWaitingOpen(false);
+    dragZones.current = null;
+    lastFinger.current = null;
+    if (!current || !zones || !pageRef.current) return;
+    const target = dropTargetAt({ days: zones.days, ...pageRef.current.zonesIn(zones.page) }, x, y);
+    if (!target) return;
+    const undoIt = await dropFirm(current.firm.id, target.date ?? date, target.startMinutes);
+    setUndo({ message: tr.dropped(current.firm.name), run: undoIt });
+  }
+
   // Parmak kaldırılmadan kaydırılırken altındaki seçenek izlenir.
   function trackFinger(pageX: number, pageY: number) {
+    if (drag) {
+      lastFinger.current = { x: pageX, y: pageY };
+      setDrag({ ...drag, x: pageX, y: pageY });
+      return;
+    }
     if (!menu?.dragging) return;
     const index = hoveredIndex(barGeometry(window.width, menu.top), pageX, pageY, menuReactions.length);
     if (index === hovered) return;
@@ -269,6 +328,7 @@ export default function DayScreen() {
   // Parmak kalkınca: kalktığı yer bir seçeneğin üstündeyse o seçilir; değilse çubuk açık kalır,
   // dokunarak seçilir. Son hareketle kalkış arasında parmak kaymış olabilir, kalkış noktasına bakılır.
   function releaseFinger(pageX: number, pageY: number) {
+    if (drag) return void finishDrag(pageX, pageY);
     if (!menu?.dragging) return;
     const index = hoveredIndex(barGeometry(window.width, menu.top), pageX, pageY, menuReactions.length);
     if (index !== null) pick(menuReactions[index]);
@@ -339,7 +399,14 @@ export default function DayScreen() {
       style={[styles.screen, { backgroundColor: theme.bg }]}
       edges={['top', 'left', 'right']}
       onTouchMove={(e) => trackFinger(e.nativeEvent.pageX, e.nativeEvent.pageY)}
-      onTouchEnd={(e) => releaseFinger(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
+      onTouchEnd={(e) => releaseFinger(e.nativeEvent.pageX, e.nativeEvent.pageY)}
+      onTouchCancel={() => {
+        // Sistem dokunmayı kestiyse sürüklenen firma hiçbir yere yazılmaz.
+        if (!drag) return;
+        setDrag(null);
+        dragZones.current = null;
+        lastFinger.current = null;
+      }}>
       <KeyboardAvoidingView style={styles.screen} behavior="padding">
         <View style={styles.header}>
           <View style={styles.titleBlock}>
@@ -380,6 +447,7 @@ export default function DayScreen() {
           </Pressable>
         </View>
         <WeekStrip
+          handle={stripRef}
           selected={date}
           today={today}
           counts={counts}
@@ -397,18 +465,29 @@ export default function DayScreen() {
         />
         <View {...swipe} style={styles.screen}>
           <DayPage
+            handle={pageRef}
             rows={rows}
             onAddAt={addAt}
             onOpen={(id) => router.push({ pathname: '/appointment/[id]', params: { id } })}
             onToggleDone={toggleDone}
             onMenu={openMenu}
-            scrollEnabled={menu === null}
+            scrollEnabled={menu === null && !dragging}
             nowMinutes={date === today ? nowMinutes : null}
             focus={focus}
             untimed={untimed}
             showUntimed={showUntimed}
             onAddUntimed={addUntimed}
           />
+          {waiting.length > 0 || firms.length > 0 ? (
+            <WaitingPanel
+              items={waiting}
+              open={waitingOpen}
+              hidden={dragging}
+              onToggle={() => setWaitingOpen((o) => !o)}
+              onOpenFirm={(id) => router.push({ pathname: '/firms/[id]', params: { id } })}
+              onStartDrag={startDrag}
+            />
+          ) : null}
           {undo ? (
             <View style={[styles.undo, { bottom: draft ? 8 : insets.bottom + 88 }]}>
               <UndoBar
@@ -465,6 +544,25 @@ export default function DayScreen() {
           onClose={() => setMoving(null)}
         />
       ) : null}
+      {drag ? (
+        // Parmağın altındaki küçük kart; dokunmaları kesmesin diye olayları geçirir.
+        <View
+          ref={dragOverlayRef}
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          onLayout={() => dragOverlayRef.current?.measure((_x, _y, _w, _h, _pageX, pageY) => setDragOverlayY(pageY))}>
+          <View
+            testID="drag-ghost"
+            style={[
+              styles.ghost,
+              { left: drag.x - 80, top: drag.y - dragOverlayY - 56, backgroundColor: theme.card, borderColor: theme.accent },
+            ]}>
+            <Text numberOfLines={1} style={[styles.ghostText, { color: theme.text }]}>
+              {drag.firm.name}
+            </Text>
+          </View>
+        </View>
+      ) : null}
       {menu && menuAppointment ? (
         // Modal kullanılmıyor: ayrı bir pencere, basılı tutan parmağın hareketini kesip alırdı.
         <View
@@ -488,6 +586,21 @@ export default function DayScreen() {
 }
 
 const styles = StyleSheet.create({
+  ghost: {
+    position: 'absolute',
+    width: 160,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+    borderRadius: 12,
+    borderWidth: 2,
+    elevation: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  ghostText: { fontSize: 15, fontWeight: '700' },
   screen: { flex: 1 },
   undo: { position: 'absolute', left: 16, right: 16 },
   header: {

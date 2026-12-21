@@ -1,10 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useImperativeHandle, useRef, type ComponentRef, type Ref } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { fromDateKey, weekOf } from '@/domain/time';
 import { tr } from '@/strings/tr';
 
+import type { Rect } from './dropTarget';
 import { sizes, useTheme } from './theme';
+
+/** Sürükle-bırak için: gün kutularının ekrandaki yeri. */
+export interface WeekStripHandle {
+  measureDays(): Promise<{ date: string; rect: Rect }[]>;
+}
 import { useHorizontalSwipe } from './useHorizontalSwipe';
 
 interface Props {
@@ -19,6 +26,7 @@ interface Props {
   onSelect(date: string): void;
   onShiftWeek(delta: -1 | 1): void;
   onPickDate(): void;
+  handle?: Ref<WeekStripHandle>;
 }
 
 const MAX_DOTS = 3;
@@ -33,8 +41,29 @@ export function WeekStrip({
   onSelect,
   onShiftWeek,
   onPickDate,
+  handle,
 }: Props) {
   const theme = useTheme();
+  const dayRefs = useRef(new Map<string, ComponentRef<typeof View>>());
+  useImperativeHandle(
+    handle,
+    () => ({
+      measureDays: () =>
+        Promise.all(
+          weekOf(selected).map(
+            (date) =>
+              new Promise<{ date: string; rect: Rect } | null>((resolve) => {
+                const view = dayRefs.current.get(date);
+                if (!view) return resolve(null);
+                view.measure((_x, _y, width, height, pageX, pageY) =>
+                  resolve({ date, rect: { x: pageX, y: pageY, width, height } }),
+                );
+              }),
+          ),
+        ).then((list) => list.filter((d): d is { date: string; rect: Rect } => d !== null)),
+    }),
+    [selected],
+  );
   const swipe = useHorizontalSwipe(onShiftWeek);
   const current = fromDateKey(selected);
 
@@ -95,6 +124,10 @@ export function WeekStrip({
           return (
             <Pressable
               key={key}
+              ref={(view) => {
+                if (view) dayRefs.current.set(key, view);
+                else dayRefs.current.delete(key);
+              }}
               testID={`day-${key}`}
               accessibilityRole="button"
               accessibilityLabel={`${tr.weekdaysLong[i]} ${day}${count > 0 ? `, ${tr.appointmentCount(count)}` : ''}`}

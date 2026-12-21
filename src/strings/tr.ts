@@ -158,6 +158,10 @@ export const tr = {
   importDone: (added: number, updated: number) => `${added} firma eklendi, ${updated} firma güncellendi`,
   importNothing: 'Dosyadaki firmalar zaten listede',
 
+  waiting: 'Bekleyenler',
+  noWaiting: 'Bekleyen firma yok',
+  waitingDragHint: 'Basılı tutup bir güne ya da saate sürükleyin',
+  dropped: (name: string) => `${name} yazıldı`,
   offDays: 'Çalışılmayan günler',
   offDaysHint: 'Hazırlanan taslaklar bu günlere düşmez.',
 

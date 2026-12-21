@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useRef, type ComponentRef } from 'react';
+import { useEffect, useImperativeHandle, useRef, type ComponentRef, type Ref } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { rowStartFor, type DayRow } from '@/domain/dayRows';
@@ -7,7 +7,17 @@ import { formatMinutes } from '@/domain/time';
 import type { Appointment } from '@/domain/types';
 import { tr } from '@/strings/tr';
 
+import type { Rect } from './dropTarget';
 import { sizes, useTheme, type Theme } from './theme';
+
+/** Sürükle-bırak için sayfanın dışarıya açtığı işlemler. */
+export interface DayPageHandle {
+  /** Sayfanın ekrandaki yeri (dokunma olaylarının pageX/pageY'siyle aynı koordinatta). */
+  measurePage(): Promise<Rect>;
+  /** Verilen sayfa yerine göre Saatsiz satırı ve saat satırlarının o anki yeri (kaydırma hesaba katılır). */
+  zonesIn(page: Rect): { untimed: Rect | null; rows: { startMinutes: number; rect: Rect }[] };
+  scrollBy(dy: number): void;
+}
 
 interface Props {
   rows: DayRow[];
@@ -27,6 +37,7 @@ interface Props {
   /** Saatsiz satırı görünsün mü (firma varsa ya da o gün saatsiz kayıt varsa). */
   showUntimed?: boolean;
   onAddUntimed?(): void;
+  handle?: Ref<DayPageHandle>;
 }
 
 const TIME_COLUMN = 64;
@@ -45,13 +56,53 @@ export function DayPage({
   untimed = [],
   showUntimed = false,
   onAddUntimed,
+  handle,
 }: Props) {
   const theme = useTheme();
   const slot = rows.length > 1 ? rows[1].startMinutes - rows[0].startMinutes : 0;
 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const rowY = useRef(new Map<number, number>());
+  const rowHeight = useRef(new Map<number, number>());
+  const untimedBox = useRef<{ y: number; height: number } | null>(null);
+  const scrollY = useRef(0);
+  const contentHeight = useRef(0);
+  const viewHeight = useRef(0);
   const pending = useRef<number | null>(null);
+
+  useImperativeHandle(
+    handle,
+    () => ({
+      measurePage: () =>
+        new Promise<Rect>((resolve) => {
+          // measure, dokunma olaylarıyla aynı koordinatı (pageY) verir; measureInWindow durum çubuğunu hesaba katmıyor.
+          const view = scroll.current;
+          if (!view) return resolve({ x: 0, y: 0, width: 0, height: 0 });
+          view.measure((_x, _y, width, height, pageX, pageY) => resolve({ x: pageX, y: pageY, width, height }));
+        }),
+      zonesIn(page) {
+        const top = page.y - scrollY.current;
+        const box = untimedBox.current;
+        return {
+          untimed: showUntimed && box ? { x: page.x, y: top + box.y, width: page.width, height: box.height } : null,
+          rows: rows.flatMap((r) => {
+            const y = rowY.current.get(r.startMinutes);
+            const height = rowHeight.current.get(r.startMinutes);
+            if (y === undefined || height === undefined) return [];
+            return [{ startMinutes: r.startMinutes, rect: { x: page.x, y: top + y, width: page.width, height } }];
+          }),
+        };
+      },
+      scrollBy(dy) {
+        const max = Math.max(0, contentHeight.current - viewHeight.current);
+        const next = Math.min(max, Math.max(0, scrollY.current + dy));
+        if (next === scrollY.current) return;
+        scrollY.current = next;
+        scroll.current?.scrollTo({ y: next, animated: false });
+      },
+    }),
+    [rows, showUntimed],
+  );
 
   function scrollToRow(start: number) {
     const y = rowY.current.get(start);
@@ -84,10 +135,25 @@ export function DayPage({
     <ScrollView
       ref={scroll}
       scrollEnabled={scrollEnabled}
+      scrollEventThrottle={16}
+      onScroll={(e) => {
+        scrollY.current = e.nativeEvent.contentOffset.y;
+      }}
+      onLayout={(e) => {
+        viewHeight.current = e.nativeEvent.layout.height;
+      }}
+      onContentSizeChange={(_w, h) => {
+        contentHeight.current = h;
+      }}
       keyboardShouldPersistTaps="always"
       contentContainerStyle={styles.content}>
       {showUntimed ? (
-        <View testID="untimed-row" style={[styles.row, styles.untimedRow, { borderBottomColor: theme.line }]}>
+        <View
+          testID="untimed-row"
+          style={[styles.row, styles.untimedRow, { borderBottomColor: theme.line }]}
+          onLayout={(e) => {
+            untimedBox.current = { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height };
+          }}>
           <Text style={[styles.untimedLabel, { color: theme.textMuted }]}>{tr.untimed}</Text>
           <View style={styles.content2}>
             <View style={styles.cards}>
@@ -124,6 +190,7 @@ export function DayPage({
             style={[styles.row, { borderTopColor: isHour ? theme.line : theme.lineSoft }]}
             onLayout={(e) => {
               rowY.current.set(row.startMinutes, e.nativeEvent.layout.y);
+              rowHeight.current.set(row.startMinutes, e.nativeEvent.layout.height);
               if (pending.current === row.startMinutes) scrollToRow(row.startMinutes);
             }}>
             <Text style={isHour ? [styles.hour, { color: theme.text }] : [styles.quarter, { color: theme.textFaint }]}>
