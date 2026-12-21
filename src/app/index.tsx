@@ -19,22 +19,37 @@ import { canSave, defaultStartForAdd, newDraft, setUntimed, stepStart, type Entr
 import { findOverlaps } from '@/domain/overlap';
 import { addDays, fromDateKey, toDateKey, weekOf } from '@/domain/time';
 import type { Appointment, AppointmentStatus, Suggestion } from '@/domain/types';
-import { useDayAppointments, useFirms, useMutations, useRepos, useSettings, useWeekCounts } from '@/state/AppData';
-import { canAddAsFirm, mergeSuggestions } from '@/visits/firmMatch';
+import {
+  useDayAppointments,
+  useDraftCount,
+  useFirms,
+  useMutations,
+  useRepos,
+  useSettings,
+  useWeekCounts,
+  useWeekDraftCounts,
+} from '@/state/AppData';
 import { tr } from '@/strings/tr';
 import { DatePick } from '@/ui/DatePick';
 import { DayPage } from '@/ui/DayPage';
 import { ReactionBar } from '@/ui/ReactionBar';
 import { barGeometry, hoveredIndex, placeBar, reactionsFor, type Reaction } from '@/ui/reactionGeometry';
-import { nextWorkDay, weekdayIndex } from '@/visits/calendar';
 import { EntryBar } from '@/ui/EntryBar';
 import { sizes, useTheme } from '@/ui/theme';
+import { monthOf, nextWorkDay, weekdayIndex } from '@/visits/calendar';
+import { canAddAsFirm, mergeSuggestions } from '@/visits/firmMatch';
+import { monthAction } from '@/visits/monthAction';
 import { UndoBar } from '@/ui/UndoBar';
 import { useHorizontalSwipe } from '@/ui/useHorizontalSwipe';
 import { useKeyboardVisible } from '@/ui/useKeyboardVisible';
 import { WeekStrip } from '@/ui/WeekStrip';
 
 const UNDO_MS = 5000;
+
+/** "2026-09" → 8 (Eylül). */
+function monthIndex(month: string): number {
+  return Number(month.slice(5, 7)) - 1;
+}
 
 const UNDO_MESSAGE: Record<AppointmentStatus, string> = {
   done: tr.undoDone,
@@ -73,7 +88,8 @@ export default function DayScreen() {
   const [overlayY, setOverlayY] = useState(0);
   const menuId = menu?.id ?? null;
   const overlayRef = useRef<ComponentRef<typeof View>>(null);
-  const [undo, setUndo] = useState<{ message: string; run: () => Promise<unknown> } | null>(null);
+  // run: null ise çubuk yalnızca bilgi verir.
+  const [undo, setUndo] = useState<{ message: string; run: (() => Promise<unknown>) | null } | null>(null);
 
   /** Gün sayfasını verilen saatin satırına kaydırır. */
   const focusOn = useCallback(
@@ -131,7 +147,15 @@ export default function DayScreen() {
   // Firması olmayan kullanıcının sayfası değişmez.
   const showUntimed = firms.length > 0 || untimed.length > 0;
   const counts = useWeekCounts(weekOf(date));
-  const { createEntry, update, remove, undoRemove, sendToWaiting } = useMutations();
+  const draftCounts = useWeekDraftCounts(weekOf(date));
+  const draftsInMonth = useDraftCount(monthOf(date));
+  const { createEntry, update, remove, undoRemove, sendToWaiting, prepareMonth, confirmMonth } = useMutations();
+  const action = monthAction({
+    today,
+    selected: date,
+    hasMonthlyFirm: firms.some((f) => f.monthly && f.deletedAt === null),
+    draftsInSelectedMonth: draftsInMonth,
+  });
 
   // Klavye açılınca sayfa küçülür; yazılan randevunun satırı klavyenin arkasında kalmasın.
   const entryStart = draftState?.startMinutes ?? null;
@@ -211,6 +235,21 @@ export default function DayScreen() {
     if (day === a.date) return;
     await update(a.id, { date: day });
     setUndo({ message: tr.movedTo(weekdayIndex(day)), run: () => update(a.id, { date: a.date, isDraft: a.isDraft }) });
+  }
+
+  /** Ayın taslaklarını yazar; özet ve "Geri al" gösterir. */
+  async function prepare(month: string) {
+    const result = await prepareMonth(month);
+    if (result.count === 0) {
+      setUndo({ message: tr.preparedNone, run: null });
+      return;
+    }
+    setUndo({ message: tr.prepared(result.count, monthIndex(month)), run: result.undo });
+  }
+
+  async function confirm(month: string) {
+    const result = await confirmMonth(month);
+    if (result.count > 0) setUndo({ message: tr.confirmed(result.count), run: result.undo });
   }
 
   async function toWaiting(a: Appointment) {
@@ -344,6 +383,14 @@ export default function DayScreen() {
           selected={date}
           today={today}
           counts={counts}
+          draftCounts={draftCounts}
+          action={
+            action === null
+              ? null
+              : action.kind === 'prepare'
+                ? { label: tr.prepareMonth(monthIndex(action.month)), onPress: () => void prepare(action.month) }
+                : { label: tr.confirmMonth, onPress: () => void confirm(action.month) }
+          }
           onSelect={setDate}
           onShiftWeek={(delta) => setDate((d) => addDays(d, delta * 7))}
           onPickDate={() => setPicking(true)}
@@ -366,10 +413,14 @@ export default function DayScreen() {
             <View style={[styles.undo, { bottom: draft ? 8 : insets.bottom + 88 }]}>
               <UndoBar
                 message={undo.message}
-                onUndo={() => {
-                  void undo.run();
-                  setUndo(null);
-                }}
+                onUndo={
+                  undo.run
+                    ? () => {
+                        void undo.run?.();
+                        setUndo(null);
+                      }
+                    : undefined
+                }
               />
             </View>
           ) : null}

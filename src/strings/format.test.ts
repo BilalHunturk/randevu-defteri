@@ -19,3 +19,15 @@ test('taşındı mesajı günün adına doğru eki getirir', () => {
   expect(tr.movedTo(5)).toBe("Cumartesi'ye taşındı");
   expect(tr.movedTo(6)).toBe("Pazar'a taşındı");
 });
+
+test('ay ekleri: Ocak’ı, Şubat’ı, Eylül’ü, Ağustos’u', () => {
+  expect(tr.prepareMonth(0)).toBe("Ocak'ı hazırla");
+  expect(tr.prepareMonth(1)).toBe("Şubat'ı hazırla");
+  expect(tr.prepareMonth(6)).toBe("Temmuz'u hazırla");
+  expect(tr.prepareMonth(7)).toBe("Ağustos'u hazırla");
+  expect(tr.prepareMonth(8)).toBe("Eylül'ü hazırla");
+  expect(tr.prepareMonth(9)).toBe("Ekim'i hazırla");
+  expect(tr.prepared(5, 8)).toBe("Eylül'e 5 taslak yazıldı");
+  expect(tr.prepared(2, 0)).toBe("Ocak'a 2 taslak yazıldı");
+  expect(tr.confirmed(3)).toBe('3 taslak onaylandı');
+});

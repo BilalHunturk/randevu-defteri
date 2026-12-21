@@ -215,6 +215,8 @@ function Card(props: {
       style={({ pressed }) => [
         styles.card,
         { backgroundColor: color.soft, borderLeftColor: color.strong },
+        // Taslak: henüz onaylanmamış, kesik kenarlı ve soluk.
+        a.isDraft && [styles.draft, { borderColor: color.strong }],
         pressed && styles.cardPressed,
       ]}
       onPress={() => props.onOpen(a.id)}
@@ -242,8 +244,13 @@ function Card(props: {
           style={[styles.title, { color: faded ? theme.textMuted : theme.text }, cancelled && styles.struck]}>
           {a.text}
         </Text>
-        {timeNote || statusNote ? (
+        {timeNote || statusNote || a.isDraft ? (
           <View style={styles.notes}>
+            {a.isDraft ? (
+              <Text testID={`draft-${a.id}`} style={[styles.note, styles.statusNote, { color: theme.textMuted }]}>
+                {tr.draft}
+              </Text>
+            ) : null}
             {timeNote ? <Text style={[styles.note, { color: theme.textMuted }]}>{timeNote}</Text> : null}
             {statusNote ? (
               <Text style={[styles.note, styles.statusNote, { color: color.strong }]}>{statusNote}</Text>
@@ -298,6 +305,7 @@ const styles = StyleSheet.create({
     paddingRight: 12,
   },
   cardPressed: { opacity: 0.75 },
+  draft: { opacity: 0.6, borderStyle: 'dashed', borderWidth: 1 },
   tickArea: { width: 44, height: sizes.touch, alignItems: 'center', justifyContent: 'center' },
   tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   cardText: { flex: 1, paddingVertical: 8 },

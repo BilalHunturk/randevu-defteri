@@ -10,7 +10,12 @@ import { useHorizontalSwipe } from './useHorizontalSwipe';
 interface Props {
   selected: string;
   today: string;
+  /** Günlük kayıt sayısı; taslaklar da içindedir. */
   counts: Record<string, number>;
+  /** Günlük taslak sayısı; soluk nokta olarak çizilir. */
+  draftCounts?: Record<string, number>;
+  /** Başlıkta "Ayı onayla" ya da "… hazırla" düğmesi. */
+  action?: { label: string; onPress(): void } | null;
   onSelect(date: string): void;
   onShiftWeek(delta: -1 | 1): void;
   onPickDate(): void;
@@ -19,7 +24,16 @@ interface Props {
 const MAX_DOTS = 3;
 
 /** Seçili günün haftası; her günün altında randevu sayısı kadar nokta (en çok üç). */
-export function WeekStrip({ selected, today, counts, onSelect, onShiftWeek, onPickDate }: Props) {
+export function WeekStrip({
+  selected,
+  today,
+  counts,
+  draftCounts = {},
+  action = null,
+  onSelect,
+  onShiftWeek,
+  onPickDate,
+}: Props) {
   const theme = useTheme();
   const swipe = useHorizontalSwipe(onShiftWeek);
   const current = fromDateKey(selected);
@@ -38,6 +52,17 @@ export function WeekStrip({ selected, today, counts, onSelect, onShiftWeek, onPi
           </Text>
           <Ionicons name="chevron-down" size={16} color={theme.textMuted} />
         </Pressable>
+        {action ? (
+          <Pressable
+            testID="month-action"
+            accessibilityRole="button"
+            style={[styles.action, { backgroundColor: theme.accentSoft }]}
+            onPress={action.onPress}>
+            <Text numberOfLines={1} style={[styles.actionText, { color: theme.accent }]}>
+              {action.label}
+            </Text>
+          </Pressable>
+        ) : null}
         <View style={styles.arrows}>
           <Pressable
             testID="week-prev"
@@ -62,6 +87,10 @@ export function WeekStrip({ selected, today, counts, onSelect, onShiftWeek, onPi
           const isSelected = key === selected;
           const isToday = key === today;
           const count = counts[key] ?? 0;
+          const drafts = Math.min(draftCounts[key] ?? 0, count);
+          // Önce kesinleşmiş kayıtlar, kalan yere taslaklar; toplam en çok üç nokta.
+          const solid = Math.min(count - drafts, MAX_DOTS);
+          const faint = Math.min(drafts, MAX_DOTS - solid);
           const day = fromDateKey(key).getDate();
           return (
             <Pressable
@@ -93,8 +122,15 @@ export function WeekStrip({ selected, today, counts, onSelect, onShiftWeek, onPi
                 </Text>
               </View>
               <View style={styles.dots}>
-                {Array.from({ length: Math.min(count, MAX_DOTS) }, (_, d) => (
+                {Array.from({ length: solid }, (_, d) => (
                   <View key={d} testID={`dot-${key}`} style={[styles.dot, { backgroundColor: theme.accent }]} />
+                ))}
+                {Array.from({ length: faint }, (_, d) => (
+                  <View
+                    key={`d${d}`}
+                    testID={`draftdot-${key}`}
+                    style={[styles.dot, styles.draftDot, { borderColor: theme.accent }]}
+                  />
                 ))}
               </View>
             </Pressable>
@@ -125,4 +161,7 @@ const styles = StyleSheet.create({
   dayNumber: { fontSize: 17, fontWeight: '700' },
   dots: { flexDirection: 'row', gap: 3, height: 6 },
   dot: { width: 5, height: 5, borderRadius: 3 },
+  draftDot: { borderWidth: 1, opacity: 0.7 },
+  action: { flexShrink: 1, minHeight: 34, paddingHorizontal: 12, borderRadius: 17, justifyContent: 'center' },
+  actionText: { fontSize: 14, fontWeight: '700' },
 });

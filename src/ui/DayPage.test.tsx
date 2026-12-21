@@ -91,3 +91,13 @@ test('showUntimed doğruyken Saatsiz satırı kartlarla görünür; yanlışken 
   await view.rerender(<DayPage rows={rows} untimed={[]} showUntimed={false} {...noop} />);
   expect(screen.queryByTestId('untimed-row')).toBeNull();
 });
+
+test('taslak kart draft- testID’si ve soluk görünümle çizilir', async () => {
+  const d = ap({ id: 'd', text: 'Firma A', isDraft: true });
+  const plain = ap({ id: 'p', text: 'İlhan abi', startMinutes: 600 });
+  const rows = buildDayRows(DEFAULT_SETTINGS, [d, plain]);
+  await render(<DayPage rows={rows} {...noop} />);
+  expect(screen.getByTestId('draft-d')).toBeTruthy();
+  expect(screen.queryByTestId('draft-p')).toBeNull();
+  expect(screen.getByTestId('appt-d')).toBeTruthy();
+});

@@ -1,4 +1,7 @@
 /** Kullanıcıya görünen tüm metinler burada durur. Ekranlarda sabit metin yazılmaz. */
+const MONTH_ACCUSATIVE = ["Ocak'ı", "Şubat'ı", "Mart'ı", "Nisan'ı", "Mayıs'ı", "Haziran'ı", "Temmuz'u", "Ağustos'u", "Eylül'ü", "Ekim'i", "Kasım'ı", "Aralık'ı"];
+const MONTH_DATIVE = ["Ocak'a", "Şubat'a", "Mart'a", "Nisan'a", "Mayıs'a", "Haziran'a", "Temmuz'a", "Ağustos'a", "Eylül'e", "Ekim'e", "Kasım'a", "Aralık'a"];
+
 export const tr = {
   today: 'Bugün',
   search: 'Ara',
@@ -55,6 +58,13 @@ export const tr = {
   toWaiting: 'Bekleyene',
   pickDay: 'Gün seç',
   undoWaiting: 'Bekleyenlere alındı',
+  draft: 'Taslak',
+  /** Ay sırası (0 = Ocak): "Eylül'ü hazırla". Ekler ay başına tabloda. */
+  prepareMonth: (month: number) => `${MONTH_ACCUSATIVE[month]} hazırla`,
+  prepared: (n: number, month: number) => `${MONTH_DATIVE[month]} ${n} taslak yazıldı`,
+  preparedNone: 'Hazırlanacak firma yok',
+  confirmMonth: 'Ayı onayla',
+  confirmed: (n: number) => `${n} taslak onaylandı`,
   /** Hafta günü (0 = Pazartesi) yönelme ekiyle: "Salı'ya taşındı". */
   movedTo: (weekday: number) =>
     `${["Pazartesi'ye", "Salı'ya", "Çarşamba'ya", "Perşembe'ye", "Cuma'ya", "Cumartesi'ye", "Pazar'a"][weekday]} taşındı`,
